@@ -524,6 +524,27 @@ export default function Edit({ categories, product, products = [], units = [] })
                                 </p>
                             </div>
 
+                            {!product.is_composite && (
+                                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Kedaluwarsa</p>
+                                        <Link href={route("product-expiry.index", { product: product.id })} className="text-xs font-medium text-primary-600 hover:underline">
+                                            Atur tanggal
+                                        </Link>
+                                    </div>
+                                    {(product.batches ?? []).map((b) => (
+                                        <p key={b.id} className="mt-1 text-sm text-slate-800 dark:text-slate-200">
+                                            {b.expired_at ? b.expired_at.slice(0, 10).split("-").reverse().join("/") : "Tanpa tanggal"}: {b.stock} unit
+                                        </p>
+                                    ))}
+                                    {!product.batches?.length && (
+                                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                                            {product.no_expiry ? "Barang ini tidak punya kedaluwarsa." : "Belum ada tanggal yang dicatat."}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
                                 <Input
                                     type="number"

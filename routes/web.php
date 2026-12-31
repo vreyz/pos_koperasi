@@ -32,6 +32,7 @@ use App\Http\Controllers\Apps\PaymentSettingController;
 use App\Http\Controllers\Apps\PriceListController;
 use App\Http\Controllers\Apps\PricingRuleController;
 use App\Http\Controllers\Apps\ProductController;
+use App\Http\Controllers\Apps\ProductExpiryController;
 use App\Http\Controllers\Apps\PurchaseOrderController;
 use App\Http\Controllers\Apps\ReceivableController;
 use App\Http\Controllers\Apps\SalesReturnController;
@@ -428,6 +429,15 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::patch('/receivables/{receivable}/collection-notes', [ReceivableController::class, 'updateCollectionNotes'])->middleware('permission:receivables-access')->name('receivables.collection-notes');
     Route::post('/receivables/{receivable}/pay', [ReceivableController::class, 'pay'])->middleware('permission:receivables-pay')->name('receivables.pay');
     Route::post('/receivables/{receivable}/share-campaign', [CrmCampaignController::class, 'shareReceivable'])->middleware('permission:crm-campaigns-create')->name('receivables.share-campaign');
+    // kedaluwarsa barang
+    Route::prefix('product-expiry')->name('product-expiry.')->group(function () {
+        Route::get('/', [ProductExpiryController::class, 'index'])->middleware('permission:products-access')->name('index');
+        Route::post('/', [ProductExpiryController::class, 'store'])->middleware('permission:products-edit')->name('store');
+        Route::post('exempt', [ProductExpiryController::class, 'exempt'])->middleware('permission:products-edit')->name('exempt');
+        Route::put('{batch}', [ProductExpiryController::class, 'update'])->middleware('permission:products-edit')->name('update');
+        Route::delete('{batch}', [ProductExpiryController::class, 'destroy'])->middleware('permission:products-edit')->name('destroy');
+        Route::post('{batch}/dispose', [ProductExpiryController::class, 'dispose'])->middleware('permission:stock-opnames-finalize')->name('dispose');
+    });
     // konsinyasi (barang titipan)
     Route::prefix('consignments')->name('consignments.')->group(function () {
         Route::get('/', [ConsignmentController::class, 'index'])->middleware('permission:products-access')->name('index');

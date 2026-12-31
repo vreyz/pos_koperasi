@@ -33,7 +33,7 @@ class ProductController extends Controller
     {
         $products = Product::when($request->search, function ($products, $search) {
             $products = $products->where('title', 'like', '%'.$search.'%');
-        })->with('category')->latest()->paginate($this->perPage())->withQueryString();
+        })->with('category')->withMin(['batches as nearest_expiry' => fn ($q) => $q->where('stock', '>', 0)], 'expired_at')->latest()->paginate($this->perPage())->withQueryString();
 
         $warehouses = $this->outletAccessService->warehousesFor($request->user());
 
@@ -168,7 +168,7 @@ class ProductController extends Controller
             ->get(['id', 'title', 'sell_price', 'is_composite']);
 
         return Inertia::render('Dashboard/Products/Edit', [
-            'product' => $product->load('components', 'units'),
+            'product' => $product->load(['components', 'units', 'batches' => fn ($q) => $q->where('stock', '>', 0)->orderBy('expired_at')]),
             'categories' => $categories,
             'products' => $products,
             'units' => Unit::orderBy('code')->get(['id', 'code', 'symbol']),

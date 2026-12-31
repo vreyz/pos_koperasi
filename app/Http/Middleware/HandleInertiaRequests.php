@@ -126,15 +126,18 @@ class HandleInertiaRequests extends Middleware
                 ->whereIn('warehouse_id', $warehouseIds)
                 ->where('stock', '>', 0)
                 ->whereNotNull('expired_at')
-                ->whereBetween('expired_at', [now(), now()->addDays(30)])
+                ->whereDate('expired_at', '<=', today()->addDays(30))
                 ->orderBy('expired_at')
                 ->limit(10)
                 ->get()
-                ->map(function ($batch) {
+                ->map(function ($batch) use ($request) {
                     return [
                         'id' => $batch->id,
                         'title' => $batch->product?->title,
                         'batch_number' => $batch->batch_number,
+                        'expired' => $batch->expired_at->lt(today()),
+                        'date' => $batch->expired_at->format('d/m/Y'),
+                        'href' => $request->user()->can('products-access') ? route('product-expiry.index', ['product' => $batch->product_id]) : null,
                         'stock' => (int) $batch->stock,
                         'time' => optional($batch->expired_at)->diffForHumans(),
                     ];

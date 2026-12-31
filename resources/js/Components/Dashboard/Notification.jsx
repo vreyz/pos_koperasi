@@ -8,7 +8,7 @@ import {
     IconReceipt,
     IconCurrencyDollar,
 } from "@tabler/icons-react";
-import { usePage, router } from "@inertiajs/react";
+import { Link, usePage, router } from "@inertiajs/react";
 
 export default function Notification() {
     const {
@@ -53,8 +53,8 @@ export default function Notification() {
             expiringBatchNotifications.map((n) => ({
                 ...n,
                 id: `batch-${n.id}`,
-                title: `Batch kedaluwarsa: ${n.title}`,
-                subtitle: `${n.batch_number} • Stok: ${n.stock}`,
+                title: `${n.expired ? "Sudah kedaluwarsa" : "Segera kedaluwarsa"}: ${n.title}`,
+                subtitle: `${n.date} • ${n.stock} unit`,
                 type: "stock",
                 noAck: true,
             }))
@@ -149,7 +149,7 @@ export default function Notification() {
                         {item.icon}
                         <div>
                             <div className="font-semibold text-sm md:text-base text-gray-700 dark:text-gray-200">
-                                {item.title}
+                                {item.href ? <Link href={item.href} className="hover:underline">{item.title}</Link> : item.title}
                             </div>
                             <div className="text-gray-500 text-xs md:text-sm">
                                 {item.subtitle} {item.time && `• ${item.time}`}

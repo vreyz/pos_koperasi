@@ -5,11 +5,9 @@ namespace App\Services;
 use App\Models\CashierShift;
 use App\Models\Customer;
 use App\Models\DineOrder;
-use App\Models\ProductBatch;
 use App\Models\ProductWarehouse;
 use App\Models\Transaction;
 use App\Services\Cooperative\PayrollReceivableService;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -167,41 +165,7 @@ class DineOrderService
                         userId: $userId,
                     );
 
-                    $batches = ProductBatch::where('product_id', $product->id)
-                        ->where('warehouse_id', $warehouseId)
-                        ->where('stock', '>', 0)
-                        ->where(function (Builder $q) {
-                            $q->whereNull('expired_at')->orWhere('expired_at', '>', now());
-                        })
-                        ->orderBy('expired_at')
-                        ->orderBy('received_at')
-                        ->lockForUpdate()
-                        ->get();
-
-                    if ($batches->isNotEmpty()) {
-                        $covered = (int) $batches->sum('stock');
-                        if ($covered < $baseQty) {
-                            throw ValidationException::withMessages([
-                                'stock' => "Stok batch {$product->title} tidak mencukupi. Tersedia: {$covered}.",
-                            ]);
-                        }
-                        $remaining = $baseQty;
-                        $firstBatchId = null;
-                        foreach ($batches as $batch) {
-                            if ($remaining <= 0) {
-                                break;
-                            }
-                            $take = min((int) $batch->stock, $remaining);
-                            $batch->decrement('stock', $take);
-                            $remaining -= $take;
-                            $firstBatchId ??= $batch->id;
-                            $detail->batchAllocations()->create([
-                                'product_batch_id' => $batch->id,
-                                'qty' => $take,
-                            ]);
-                        }
-                        $detail->update(['product_batch_id' => $firstBatchId]);
-                    }
+                    app(BatchService::class)->consumeForSale($detail, $product, $warehouseId, $baseQty, $available);
                 }
             }
 

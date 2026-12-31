@@ -205,6 +205,20 @@ class GoodsReceivingTest extends TestCase
         ]);
     }
 
+    public function test_receiving_with_only_an_expiry_date_creates_a_dated_batch(): void
+    {
+        $product = $this->createProduct(100);
+        $order = $this->createOrderedPo($product, 10, $this->warehouse->id);
+
+        foreach ([3, 2] as $qty) {
+            $payload = $this->receivingPayload($order->fresh(), $qty);
+            $payload['items'][0]['expired_at'] = '2027-12-31';
+            $this->post(route('goods-receivings.store'), $payload)->assertSessionHas('success');
+        }
+
+        $this->assertDatabaseHas('product_batches', ['product_id' => $product->id, 'batch_number' => 'EXP-20271231', 'stock' => 5]);
+    }
+
     public function test_full_receiving_marks_po_completed(): void
     {
         $product = $this->createProduct(100);

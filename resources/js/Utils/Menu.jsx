@@ -2,6 +2,7 @@ import { usePage } from "@inertiajs/react";
 import { useTranslation } from "react-i18next";
 import {
     IconBooks,
+    IconCalendarExclamation,
     IconBox,
     IconCategory,
     IconChartArrowsVertical,
@@ -261,6 +262,13 @@ export default function Menu({ includeHidden = false } = {}) {
                     active: url.startsWith("/dashboard/stock-mutations"),
                     icon: <IconChartArrowsVertical size={20} strokeWidth={1.5} />,
                     permissions: hasAnyPermission(["stock-mutations-access"]),
+                },
+                {
+                    title: "Kedaluwarsa Barang",
+                    href: route("product-expiry.index"),
+                    active: url.startsWith("/dashboard/product-expiry"),
+                    icon: <IconCalendarExclamation size={20} strokeWidth={1.5} />,
+                    permissions: hasAnyPermission(["products-access"]),
                 },
                 {
                     title: t("sidebar.items.stockTransfers"),

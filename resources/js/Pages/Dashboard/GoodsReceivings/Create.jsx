@@ -35,6 +35,7 @@ export default function Create({ orders }) {
                     qty_received_already: item.qty_received || 0,
                     outstanding: item.qty_ordered - (item.qty_received || 0),
                     qty_received: item.qty_ordered - (item.qty_received || 0),
+                    expired_at: "",
                     notes: "",
                 }));
             setData({
@@ -121,6 +122,7 @@ export default function Create({ orders }) {
                                             <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-200">Sudah Diterima</th>
                                             <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-200">Sisa</th>
                                             <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-200">Qty Diterima</th>
+                                            <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-200">Kedaluwarsa</th>
                                             <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-200">Catatan</th>
                                         </tr>
                                     </thead>
@@ -142,6 +144,19 @@ export default function Create({ orders }) {
                                                         value={item.qty_received}
                                                         onChange={(e) => updateItem(index, e.target.value)}
                                                         className="h-10 w-24 rounded-lg border border-slate-200 bg-slate-50 px-3 text-right text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3 text-right">
+                                                    <input
+                                                        type="date"
+                                                        aria-label={`Kedaluwarsa ${item.product_title}`}
+                                                        value={item.expired_at}
+                                                        onChange={(e) => {
+                                                            const items = [...data.items];
+                                                            items[index] = { ...items[index], expired_at: e.target.value };
+                                                            setData("items", items);
+                                                        }}
+                                                        className="h-10 w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                                     />
                                                 </td>
                                                 <td className="px-3 py-3 text-right">

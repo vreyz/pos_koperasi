@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\GoodsReceiving;
 use App\Models\GoodsReceivingItem;
 use App\Models\Payable;
-use App\Models\ProductBatch;
 use App\Models\ProductWarehouse;
 use App\Models\PurchaseOrder;
 use App\Models\User;
@@ -101,15 +100,8 @@ class GoodsReceivingService
                     }
 
                     // Create batch record
-                    if (! empty($item['batch_number']) && $order->warehouse_id) {
-                        ProductBatch::create([
-                            'product_id' => $product->id,
-                            'warehouse_id' => $order->warehouse_id,
-                            'batch_number' => $item['batch_number'],
-                            'expired_at' => $item['expired_at'] ?? null,
-                            'received_at' => now(),
-                            'stock' => $qtyReceived,
-                        ]);
+                    if ((! empty($item['batch_number']) || ! empty($item['expired_at'])) && $order->warehouse_id) {
+                        app(BatchService::class)->add($product->id, $order->warehouse_id, $qtyReceived, $item['expired_at'] ?? null, $item['batch_number'] ?? null);
                     }
 
                     $this->stockMutationService->recordPurchaseInbound(

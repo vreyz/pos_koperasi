@@ -23,6 +23,7 @@ class Product extends Model
         'min_stock' => 'integer',
         'max_stock' => 'integer',
         'is_composite' => 'boolean',
+        'no_expiry' => 'boolean',
     ];
 
     protected $fillable = [
@@ -47,6 +48,12 @@ class Product extends Model
     public function consignor()
     {
         return $this->belongsTo(Consignor::class);
+    }
+
+    /** Rincian stok per tanggal kedaluwarsa. */
+    public function batches()
+    {
+        return $this->hasMany(ProductBatch::class);
     }
 
     public function category()

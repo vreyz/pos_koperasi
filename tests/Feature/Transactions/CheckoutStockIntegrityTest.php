@@ -207,11 +207,11 @@ class CheckoutStockIntegrityTest extends TestCase
         $this->assertSame(1, Cart::count());
     }
 
-    public function test_checkout_rejects_partial_batch_coverage(): void
+    public function test_checkout_takes_undated_stock_when_batches_cover_only_part(): void
     {
         $product = $this->createProduct(30);
 
-        // Batches cover only 5 of the 30 aggregate units
+        // Hanya 5 dari 30 unit yang punya tanggal; sisanya stok belum bertanggal
         ProductBatch::create([
             'product_id' => $product->id,
             'warehouse_id' => $this->pusat->id,
@@ -228,12 +228,12 @@ class CheckoutStockIntegrityTest extends TestCase
 
         $this->actingAs($this->cashier)
             ->post(route('transactions.store'), ['payment_method' => 'cash', 'cash' => 50000])
-            ->assertSessionHasErrors('stock');
+            ->assertSessionHasNoErrors();
 
-        $this->assertSame(0, Transaction::count());
-        $this->assertSame(30, $product->fresh()->stock);
-        $this->assertSame(5, (int) ProductBatch::where('batch_number', 'BATCH-X')->first()->stock);
-        $this->assertSame(1, Cart::count());
+        $this->assertSame(1, Transaction::count());
+        $this->assertSame(22, $product->fresh()->stock);
+        $this->assertSame(0, (int) ProductBatch::where('batch_number', 'BATCH-X')->first()->stock);
+        $this->assertSame(0, Cart::count());
     }
 
     public function test_checkout_succeeds_when_batch_coverage_is_sufficient(): void

@@ -32,6 +32,23 @@ const formatCurrency = (value = 0) =>
         minimumFractionDigits: 0,
     }).format(value);
 
+// Tanggal kedaluwarsa terdekat; klik untuk mengaturnya.
+function ExpiryBadge({ product }) {
+    if (!product.nearest_expiry) return null;
+    const date = product.nearest_expiry.slice(0, 10);
+    const days = Math.floor((new Date(`${date}T23:59:59`) - new Date()) / 86400000);
+    const color = days < 0
+        ? "bg-danger-100 text-danger-700 dark:bg-danger-900/50 dark:text-danger-400"
+        : days <= 30
+          ? "bg-warning-100 text-warning-700 dark:bg-warning-900/50 dark:text-warning-400"
+          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
+    return (
+        <Link href={route("product-expiry.index", { product: product.id })} className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium hover:underline ${color}`}>
+            {days < 0 ? "Kedaluwarsa" : "Exp"} {date.split("-").reverse().join("/")}
+        </Link>
+    );
+}
+
 // Product Card for Grid View
 function ProductCard({
     product,
@@ -137,6 +154,7 @@ function ProductCard({
                     <span className="px-2 py-0.5 text-xs font-medium bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-400 rounded-md truncate">
                         {product.category?.name || "Kategori"}
                     </span>
+                    <ExpiryBadge product={product} />
                 </div>
                 <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 line-clamp-2 mb-1">
                     {product.title}
@@ -448,6 +466,7 @@ export default function Index({ products }) {
                                                             </p>
                                                         )}
                                                         {product.sku && <p>SKU: {product.sku}</p>}
+                                                        <ExpiryBadge product={product} />
                                                     </div>
                                                 </div>
                                             </div>

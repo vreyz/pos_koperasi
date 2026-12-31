@@ -11,7 +11,7 @@ class ProductBatch extends Model
     protected function casts(): array
     {
         return [
-            'expired_at' => 'date',
+            'expired_at' => 'date:Y-m-d',
             'received_at' => 'date',
             'stock' => 'integer',
         ];
@@ -29,14 +29,15 @@ class ProductBatch extends Model
 
     public function scopeExpiringSoon($q, int $days = 30)
     {
-        return $q->where('expired_at', '<=', now()->addDays($days))
-            ->where('expired_at', '>', now())
+        return $q->whereDate('expired_at', '<=', today()->addDays($days))
+            ->whereDate('expired_at', '>=', today())
             ->where('stock', '>', 0);
     }
 
+    /** Tanggal kedaluwarsa = hari terakhir masih boleh dijual. */
     public function scopeExpired($q)
     {
-        return $q->where('expired_at', '<', now())->where('stock', '>', 0);
+        return $q->whereDate('expired_at', '<', today())->where('stock', '>', 0);
     }
 
     public function transactionDetailAllocations()
