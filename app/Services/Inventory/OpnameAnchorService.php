@@ -159,7 +159,7 @@ class OpnameAnchorService
     }
 
     /** Hitung ulang stok sebelum/sesudah tiap mutasi (urut waktu) dan stok akhir barang. */
-    private function rebuild(int $productId, int $warehouseId): void
+    public function rebuild(int $productId, int $warehouseId): void
     {
         $stock = 0;
         foreach (StockMutation::where('product_id', $productId)->orderBy('created_at')->orderBy('id')->get() as $m) {
