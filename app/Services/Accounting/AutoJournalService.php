@@ -311,7 +311,7 @@ class AutoJournalService
         $kantin = $this->kantinWarehouseIds();
         $txs = Transaction::query()
             ->whereDate('created_at', $date)
-            ->with(['tenders', 'details:id,transaction_id,price,consignor_id,consignment_cost', 'profits:id,transaction_id,total', 'receivable:id,transaction_id,source'])
+            ->with(['tenders', 'details:id,transaction_id,price,consignor_id,consignment_cost,kantin_cost', 'profits:id,transaction_id,total', 'receivable:id,transaction_id,source'])
             ->get();
         $byWarehouse = $txs->groupBy(fn ($t) => (int) $t->warehouse_id);
         $keys = JournalEntry::where('auto_key', 'like', "pos:{$date}:%")->pluck('auto_key')->unique()->all();
@@ -323,6 +323,8 @@ class AutoJournalService
             $hpp = 0;
             $consSales = 0; // barang titipan: bagian penitip jadi hutang, koperasi hanya dapat komisi
             $consCost = 0;
+            $kanSales = 0; // barang kantin yang dijual di kasir toko: uang muka, lalu bagi hasil
+            $kanCost = 0;
             foreach ($list as $t) {
                 $parts = $this->paymentParts($t);
                 if (! $parts) {
@@ -336,7 +338,10 @@ class AutoJournalService
                 $cons = $t->details->whereNotNull('consignor_id');
                 $consSales += (int) $cons->sum('price');
                 $consCost += (int) $cons->sum('consignment_cost');
-                $hpp += max(0, (int) $t->details->sum('price') - (int) $t->discount - (int) $t->profits->sum('total') - (int) $cons->sum('consignment_cost'));
+                $kan = $t->details->whereNotNull('kantin_cost');
+                $kanSales += (int) $kan->sum('price');
+                $kanCost += (int) $kan->sum('kantin_cost');
+                $hpp += max(0, (int) $t->details->sum('price') - (int) $t->discount - (int) $t->profits->sum('total') - (int) $cons->sum('consignment_cost') - (int) $kan->sum('kantin_cost'));
             }
             $key = "pos:{$date}:{$warehouseId}";
             $keys = array_diff($keys, [$key]);
@@ -357,9 +362,14 @@ class AutoJournalService
                 ];
             } else {
                 $consSales = min($consSales, $revenue);
-                $entries = [['date' => $date, 'description' => 'Penjualan toko - rekap kasir'.($consSales ? ' (termasuk barang titipan)' : ''), 'division' => 'toko', 'event_code' => 'TK-05',
-                    'lines' => [...$lines, self::K('41100', $revenue - $consSales), self::K('21101', min($consCost, $consSales)), self::K('42101', max(0, $consSales - $consCost)),
-                        self::D('51100', $hpp), self::K('11501', $hpp)]]];
+                $kanSales = min($kanSales, $revenue - $consSales);
+                $kanCost = min($kanCost, $kanSales);
+                $with = implode(' & ', array_filter([$consSales ? 'barang titipan' : '', $kanSales ? 'barang kantin' : '']));
+                $entries = [['date' => $date, 'description' => 'Penjualan toko - rekap kasir'.($with ? " (termasuk {$with})" : ''), 'division' => 'toko', 'event_code' => 'TK-05',
+                    'lines' => [...$lines, self::K('41100', $revenue - $consSales - $kanSales), self::K('21112', $kanSales), self::K('21101', min($consCost, $consSales)), self::K('42101', max(0, $consSales - $consCost)),
+                        self::D('51100', $hpp), self::K('11501', $hpp)]],
+                    ['date' => $date, 'description' => 'Bagi hasil barang kantin di kasir toko dan hutang ke penjaga kantin', 'division' => 'toko', 'event_code' => 'TK-15',
+                        'lines' => [self::D('21112', $kanSales), self::K('43101', $kanSales - $kanCost), self::K('21104', $kanCost)]]];
             }
             $this->apply($key, $entries);
         }
@@ -503,7 +513,7 @@ class AutoJournalService
 
     public function syncReturn(int $id): void
     {
-        $r = SalesReturn::with(['items.product:id,buy_price', 'transaction.receivable:id,transaction_id,source'])->find($id);
+        $r = SalesReturn::with(['items.product:id,buy_price', 'items.transactionDetail:id,price,kantin_cost', 'transaction.receivable:id,transaction_id,source'])->find($id);
         $key = "ret:{$id}";
         if (! $r || $r->status !== 'completed') {
             $this->apply($key, []);
@@ -513,7 +523,11 @@ class AutoJournalService
         if (! self::enabledFor($r->completed_at)) {
             return;
         }
-        $cost = $r->items->where('restock_to_inventory', true)->sum(fn ($i) => (int) $i->qty_return * (int) ($i->product?->buy_price ?? 0));
+        // Barang kantin: bukan persediaan toko, dan returnya mengurangi bagi hasil + hutang ke penjaga.
+        [$kantin, $own] = $r->items->partition(fn ($i) => $i->transactionDetail?->kantin_cost !== null);
+        $kanTotal = (int) $kantin->sum('subtotal');
+        $kanCost = (int) round($kantin->sum(fn ($i) => $i->subtotal * $i->transactionDetail->kantin_cost / max(1, $i->transactionDetail->price)));
+        $cost = $own->where('restock_to_inventory', true)->sum(fn ($i) => (int) $i->qty_return * (int) ($i->product?->buy_price ?? 0));
         $total = (int) $r->total_return_amount;
         $refund = (int) $r->refund_amount;
         $credit = (int) $r->credited_amount;
@@ -521,7 +535,7 @@ class AutoJournalService
         $receivable = $r->transaction?->receivable;
         $restAcc = $receivable ? ($receivable->source === PayrollReceivableService::POTONG_GAJI ? '11204' : '11206') : '11104';
         $this->apply($key, [['date' => Carbon::parse($r->completed_at)->toDateString(), 'description' => 'Retur penjualan '.$r->code, 'division' => 'toko', 'event_code' => 'TK-11',
-            'lines' => [self::D('41109', $total), self::K('11104', $refund), self::K('21140', $credit, $r->customer_id),
+            'lines' => [self::D('41109', $total - $kanTotal), self::D('43101', $kanTotal - $kanCost), self::D('21104', $kanCost), self::K('11104', $refund), self::K('21140', $credit, $r->customer_id),
                 self::K($restAcc, $total - $refund - $credit, $receivable ? $r->customer_id : null), self::D('11501', $cost), self::K('51100', $cost)]]], $r);
     }
 

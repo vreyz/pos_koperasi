@@ -9,6 +9,7 @@ use App\Services\Consignment\DocumentNumber;
 use App\Services\Cooperative\FinancingSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -16,6 +17,17 @@ use Inertia\Inertia;
 /** Invoice kantin mingguan (nomor NN/BC-KKJ/BULAN/YYYY): penjualan − fee koperasi − potongan = dibayar ke penjaga. */
 class KantinInvoiceController extends Controller
 {
+    /** Penjualan barang kantin di kasir pada satu periode, untuk mengisi invoice. */
+    public function sales(Request $request)
+    {
+        $data = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after_or_equal:from']]);
+        $sales = DB::table('transaction_details as d')->join('transactions as t', 't.id', '=', 'd.transaction_id')
+            ->whereNotNull('d.kantin_cost')->whereIn('t.payment_status', ['paid', 'unpaid'])
+            ->whereBetween('t.created_at', [Carbon::parse($data['from'])->startOfDay(), Carbon::parse($data['to'])->endOfDay()])->sum('d.price');
+
+        return response()->json(['sales' => (int) $sales]);
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([

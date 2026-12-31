@@ -128,6 +128,7 @@ export default function Kantin({ year, opening, months, payments, kantinShare, k
                             <Link className="text-primary-600 hover:underline" href={route("accounting.accounts")}>ubah</Link>
                         </li>
                         <li>Mulai {fmtDate(autoFrom)}, penjualan kasir di outlet kantin dijurnal otomatis tiap hari (uang muka, lalu bagi hasil {Number(kantinShare).toLocaleString("id-ID")}% dan hutang penjaga).</li>
+                        <li>Barang bertanda "Barang kantin" (diatur di halaman produk) yang dijual di kasir toko ikut dibagi hasil dengan cara yang sama.</li>
                         <li>Sebelum tanggal itu, atau bila kantin mencatat di Excel, isi rekap mingguan lewat tombol "Catat penjualan kantin (rekap)".</li>
                         <li>Saat bagian penjaga ditransfer (dari BSI atau kas), catat dengan tombol "Catat transfer ke penjaga" supaya sisa hutang berkurang.</li>
                     </ul>
@@ -164,6 +165,17 @@ function KantinInvoices({ invoices, nextNumber, last, today, share, autoFrom }) 
         } catch { /* nomor tetap */ }
     };
 
+    const fillSales = async () => {
+        try {
+            const r = await fetch(route("accounting.kantin.sales", { from: d.period_from, to: d.period_to }), { headers: { Accept: "application/json" } });
+            if (!r.ok) throw new Error();
+            const j = await r.json();
+            form.setData("sales", j.sales);
+        } catch {
+            form.setError("sales", "Gagal mengambil penjualan. Periksa tanggalnya.");
+        }
+    };
+
     return (
         <Panel className="mb-4" title="Invoice kantin">
             <form className="grid gap-3 p-3 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); form.post(route("accounting.kantin.invoices.store"), { preserveScroll: true }); }}>
@@ -171,7 +183,7 @@ function KantinInvoices({ invoices, nextNumber, last, today, share, autoFrom }) 
                 <Field label="Nomor" error={form.errors.number} hint="Urut per tahun; boleh diubah"><input className={inputClass} value={d.number} onChange={(e) => form.setData("number", e.target.value)} /></Field>
                 <Field label="Penjualan dari" error={form.errors.period_from}><input type="date" className={inputClass} value={d.period_from} onChange={(e) => form.setData("period_from", e.target.value)} /></Field>
                 <Field label="s.d." error={form.errors.period_to}><input type="date" className={inputClass} value={d.period_to} onChange={(e) => form.setData("period_to", e.target.value)} /></Field>
-                <Field label="Penjualan kantin (kotor)" error={form.errors.sales}><MoneyInput value={d.sales} onChange={(v) => form.setData("sales", v)} /></Field>
+                <Field label="Penjualan kantin (kotor)" error={form.errors.sales}><MoneyInput value={d.sales} onChange={(v) => form.setData("sales", v)} /><button type="button" className="mt-1 text-xs font-medium text-primary-600 hover:underline" onClick={fillSales}>Ambil dari kasir</button></Field>
                 <Field label="Fee koperasi (%)"><input type="number" step="0.01" min="0" max="100" className={inputClass} value={d.fee_percent} onChange={(e) => form.setData("fee_percent", e.target.value)} /></Field>
                 <Field label="Fee"><div className={`${inputClass} bg-slate-50 text-right dark:bg-slate-900`}>{idr(fee)}</div></Field>
                 <Field label="Dibayar ke penjaga"><div className={`${inputClass} bg-slate-50 text-right font-semibold dark:bg-slate-900`}>{idr(total)}</div></Field>

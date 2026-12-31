@@ -11,8 +11,8 @@ const formatPrice = (value = 0) =>
 
 // Single Product Card
 function ProductCard({ product, onAddToCart, isAdding }) {
-    const hasStock = product.stock > 0;
-    const lowStock = product.stock > 0 && product.stock <= 5;
+    const hasStock = product.is_kantin || product.stock > 0;
+    const lowStock = !product.is_kantin && product.stock > 0 && product.stock <= 5;
     const promoBadge = product.pricing_badge;
     const promoPrice = Number(promoBadge?.promo_price || 0);
     const basePrice = Number(promoBadge?.base_price || product.sell_price || 0);

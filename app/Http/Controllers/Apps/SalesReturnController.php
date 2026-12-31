@@ -233,7 +233,7 @@ class SalesReturnController extends Controller
                 // Stock effect is in base units: selling qty x conversion factor.
                 $baseQty = (int) round((int) $item->qty_return * (float) ($detail->conversion_factor ?? 1));
 
-                if ($item->restock_to_inventory && $item->product) {
+                if ($item->restock_to_inventory && $item->product && ! $item->product->is_kantin) {
                     $product = $item->product()->lockForUpdate()->first();
 
                     if ($product) {
@@ -267,7 +267,9 @@ class SalesReturnController extends Controller
                 // Reverse margin proportionally: (unit sell - unit cost) x returned qty.
                 $buyPrice = (int) ($item->product?->buy_price ?? 0);
                 $unitSellPrice = (int) round((int) $detail->price / max(1, (int) $detail->qty));
-                $unitCost = (int) round($buyPrice * (float) ($detail->conversion_factor ?? 1));
+                $unitCost = $detail->kantin_cost !== null
+                    ? (int) round($detail->kantin_cost / max(1, (int) $detail->qty))
+                    : (int) round($buyPrice * (float) ($detail->conversion_factor ?? 1));
                 $margin = ($unitSellPrice - $unitCost) * (int) $item->qty_return;
 
                 Profit::create([

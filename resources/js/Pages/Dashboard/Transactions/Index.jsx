@@ -149,7 +149,7 @@ export default function Index({
             );
 
             if (product) {
-                if (product.stock > 0) {
+                if (product.is_kantin || product.stock > 0) {
                     handleAddToCart(product);
                     toast.success(`${product.title} ditambahkan (barcode)`);
                 } else {

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,7 @@ class Product extends Model
         'max_stock' => 'integer',
         'is_composite' => 'boolean',
         'no_expiry' => 'boolean',
+        'is_kantin' => 'boolean',
     ];
 
     protected $fillable = [
@@ -42,6 +44,7 @@ class Product extends Model
         'max_stock',
         'is_composite',
         'consignor_id',
+        'is_kantin',
     ];
 
     /** Penitip bila barang ini titipan (konsinyasi); harga titip = buy_price. */
@@ -54,6 +57,14 @@ class Product extends Model
     public function batches()
     {
         return $this->hasMany(ProductBatch::class);
+    }
+
+    /** Barang yang bisa dijual: ada stok di gudang ini, atau barang kantin (stoknya tidak dihitung). */
+    public function scopeSellable(Builder $query, ?int $warehouseId): void
+    {
+        $query->where(fn ($q) => $q->where('is_kantin', true)->orWhere(fn ($s) => $warehouseId
+            ? $s->whereHas('warehouses', fn ($w) => $w->where('product_warehouse.warehouse_id', $warehouseId)->where('product_warehouse.stock', '>', 0))
+            : $s->where('stock', '>', 0)));
     }
 
     public function category()

@@ -31,7 +31,7 @@ class DineMenuController extends Controller
 
         $products = Product::where('is_active', true)
             ->where(function ($query) use ($outlet) {
-                $query->where('stock', '>', 0);
+                $query->where('stock', '>', 0)->orWhere('is_kantin', true); // stok barang kantin tidak dihitung
                 if ($outlet) {
                     $query->orWhereHas('warehouses', fn ($warehouse) => $warehouse->where('outlet_id', $outlet->id)->where('stock', '>', 0));
                 }

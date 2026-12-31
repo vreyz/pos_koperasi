@@ -61,8 +61,8 @@ function ProductCard({
     canDelete,
 }) {
     const rowNumber = index + 1 + (currentPage - 1) * perPage;
-    const lowStock = product.stock > 0 && product.stock <= 5;
-    const outOfStock = product.stock === 0;
+    const lowStock = !product.is_kantin && product.stock > 0 && product.stock <= 5;
+    const outOfStock = !product.is_kantin && product.stock === 0;
     const isComposite = product.is_composite;
 
     return (
@@ -118,7 +118,7 @@ function ProductCard({
                         </span>
                     ) : (
                         <span className="px-2 py-1 text-xs font-medium bg-slate-900/60 text-white rounded-full">
-                            Stok: {product.stock}
+                            {product.is_kantin ? "Kantin" : `Stok: ${product.stock}`}
                         </span>
                     )}
                 </div>
@@ -485,14 +485,14 @@ export default function Index({ products }) {
                                         <Table.Td>
                                             <span
                                                 className={`px-2 py-0.5 text-xs font-medium rounded ${
-                                                    product.stock === 0
+                                                    !product.is_kantin && product.stock === 0
                                                         ? "bg-danger-100 text-danger-700 dark:bg-danger-900/50 dark:text-danger-400"
-                                                        : product.stock <= 5
+                                                        : !product.is_kantin && product.stock <= 5
                                                         ? "bg-warning-100 text-warning-700 dark:bg-warning-900/50 dark:text-warning-400"
                                                         : "bg-success-100 text-success-700 dark:bg-success-900/50 dark:text-success-400"
                                                 }`}
                                             >
-                                                {product.stock}
+                                                {product.is_kantin ? "Kantin" : product.stock}
                                             </span>
                                         </Table.Td>
                                         <Table.Td>

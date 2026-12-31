@@ -226,8 +226,8 @@ class IposSalesImportService
             $detail->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
             $baseQty = (int) round($line['qty'] * $line['conversion']);
             $net = $line['total'] - (int) round($sale['discount'] * $line['total'] / $subtotal);
-            $transaction->profits()->create(['total' => $net - (int) $product->buy_price * $baseQty])->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
-            if ($this->move($product->id, $warehouseId, -$baseQty, 'transaction', $transaction->id, 'out', "Penjualan {$sale['invoice']}", $userId, $at->format('Y-m-d H:i:s')) < 0) {
+            $transaction->profits()->create(['total' => $net - ($detail->kantin_cost ?? (int) $product->buy_price * $baseQty)])->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
+            if (! $product->is_kantin && $this->move($product->id, $warehouseId, -$baseQty, 'transaction', $transaction->id, 'out', "Penjualan {$sale['invoice']}", $userId, $at->format('Y-m-d H:i:s')) < 0) {
                 $stats['negative_stock_lines']++;
             }
             $stats['lines']++;

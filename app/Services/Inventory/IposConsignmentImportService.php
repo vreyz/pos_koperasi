@@ -124,6 +124,9 @@ class IposConsignmentImportService
             return $found;
         };
         $mark = function (Product $p, int $consignorId) use (&$stats, &$touched) {
+            if ($p->is_kantin) {
+                return false;
+            }
             $touched[$p->id] = $p;
             if ($p->consignor_id) {
                 return (int) $p->consignor_id === $consignorId;
@@ -137,7 +140,7 @@ class IposConsignmentImportService
         foreach ($owners as $code => $consignorId) {
             $p = $products[(string) $code] ?? throw new RuntimeException("Barang {$code} tidak ada di aplikasi.");
             if (! $mark($p, Consignor::findOrFail($consignorId)->id)) {
-                throw new RuntimeException("Barang {$code} sudah titipan penitip lain.");
+                throw new RuntimeException("Barang {$code} sudah titipan penitip lain atau barang kantin.");
             }
         }
 
@@ -180,7 +183,7 @@ class IposConsignmentImportService
             $this->payment($pay, $consignor($pay['supplier']), $products, $userId, $stats);
         }
 
-        $unowned = Product::whereIn('sku', $data['flagged'])->whereNull('consignor_id')->orderBy('title')->pluck('title')->all();
+        $unowned = Product::whereIn('sku', $data['flagged'])->whereNull('consignor_id')->where('is_kantin', false)->orderBy('title')->pluck('title')->all();
 
         return ['stats' => $stats, 'unowned' => $unowned];
     }

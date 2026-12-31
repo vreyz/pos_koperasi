@@ -35,6 +35,7 @@ export default function Edit({ categories, product, products = [], units = [] })
         tax_type: product.tax_type ?? "exclusive",
         tax_rate: product.tax_rate ?? "11",
         is_composite: product.is_composite ?? false,
+        is_kantin: product.is_kantin ?? false,
         components: (product.components ?? []).map((c) => ({
             component_product_id: c.id,
             qty: c.pivot?.qty ?? 1,
@@ -516,13 +517,33 @@ export default function Edit({ categories, product, products = [], units = [] })
                                 <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-100">
                                     {data.is_composite
                                         ? "Dihitung dari stok komponen"
-                                        : product.stock}
+                                        : product.is_kantin
+                                          ? "Tidak dihitung"
+                                          : product.stock}
                                 </p>
                                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                                     Perubahan stok dilakukan melalui transaksi
                                     atau stock opname.
                                 </p>
                             </div>
+
+                            {!data.is_composite && (
+                                <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
+                                    <input
+                                        type="checkbox"
+                                        checked={data.is_kantin}
+                                        onChange={(e) => setData("is_kantin", e.target.checked)}
+                                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-500 focus:ring-primary-500"
+                                    />
+                                    <span className="text-sm text-slate-700 dark:text-slate-300">
+                                        Barang kantin
+                                        <span className="block text-xs text-slate-500 dark:text-slate-400">
+                                            Stok tidak dihitung. Penjualannya dibagi hasil dengan penjaga kantin.
+                                        </span>
+                                        {errors.is_kantin && <span className="block text-xs text-danger-600">{errors.is_kantin}</span>}
+                                    </span>
+                                </label>
+                            )}
 
                             {!product.is_composite && (
                                 <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800">

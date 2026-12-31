@@ -97,7 +97,7 @@ class DineOrderService
 
                 $transaction->profits()->create([
                     'transaction_id' => $transaction->id,
-                    'total' => $lineTotal - (int) $totalBuyPrice,
+                    'total' => $lineTotal - ($detail->kantin_cost ?? (int) $totalBuyPrice),
                 ]);
 
                 if ($product->is_composite) {
@@ -133,7 +133,7 @@ class DineOrderService
                             userId: $userId,
                         );
                     }
-                } else {
+                } elseif (! $product->is_kantin) { // barang kantin: stok tidak dihitung
                     $baseQty = $item->baseQuantity();
 
                     $pw = ProductWarehouse::where('product_id', $product->id)

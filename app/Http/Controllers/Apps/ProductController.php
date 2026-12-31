@@ -86,6 +86,7 @@ class ProductController extends Controller
             'buy_price' => 'required',
             'sell_price' => 'required',
             'stock' => 'required|integer|min:0',
+            'is_kantin' => 'boolean',
             'warehouse_id' => 'nullable|exists:warehouses,id',
             'min_stock' => 'nullable|integer|min:0',
             'max_stock' => 'nullable|integer|min:0',
@@ -94,6 +95,9 @@ class ProductController extends Controller
             ...$this->compositeRules(),
             ...$this->unitRules(),
         ]);
+        if ($request->boolean('is_kantin')) {
+            $request->merge(['stock' => 0]); // stok barang kantin tidak dihitung
+        }
         // upload image
         $image = $request->file('image');
         $image?->storeAs('public/products', $image->hashName());
@@ -114,6 +118,7 @@ class ProductController extends Controller
             'tax_type' => $request->input('tax_type', 'exclusive'),
             'tax_rate' => $request->input('tax_rate', 11.00),
             'is_composite' => $request->boolean('is_composite'),
+            'is_kantin' => $request->boolean('is_kantin'),
         ]);
 
         if ($request->boolean('is_composite')) {
@@ -196,6 +201,7 @@ class ProductController extends Controller
             'category_id' => 'required',
             'buy_price' => 'required',
             'sell_price' => 'required',
+            'is_kantin' => 'boolean',
             'min_stock' => 'nullable|integer|min:0',
             'max_stock' => 'nullable|integer|min:0',
             'tax_type' => 'nullable|in:exclusive,inclusive',
@@ -210,6 +216,15 @@ class ProductController extends Controller
             return back()->withErrors([
                 'components' => 'Produk komposit harus memiliki minimal satu komponen.',
             ]);
+        }
+
+        if ($request->has('is_kantin') && $request->boolean('is_kantin') !== $product->is_kantin) {
+            if ($request->boolean('is_kantin') && ($product->consignor_id || $product->stock != 0)) {
+                return back()->withErrors(['is_kantin' => $product->consignor_id
+                    ? 'Barang titipan tidak bisa jadi barang kantin. Lepaskan dari penitipnya dulu.'
+                    : 'Stoknya harus 0 dulu (lewat stock opname) sebelum jadi barang kantin.']);
+            }
+            $product->is_kantin = $request->boolean('is_kantin'); // ikut tersimpan di update() di bawah
         }
 
         // check image update

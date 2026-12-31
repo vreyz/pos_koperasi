@@ -273,6 +273,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         Route::post('accounts', [AccountingController::class, 'storeAccount'])->middleware('permission:accounting-manage')->name('accounts.store');
         Route::put('accounts/{account}', [AccountingController::class, 'updateAccount'])->middleware('permission:accounting-manage')->name('accounts.update');
         Route::get('kantin', [AccountingController::class, 'kantin'])->middleware('permission:accounting-access')->name('kantin');
+        Route::get('kantin/sales', [KantinInvoiceController::class, 'sales'])->middleware('permission:accounting-access')->name('kantin.sales');
         Route::post('kantin/invoices', [KantinInvoiceController::class, 'store'])->middleware('permission:accounting-create')->name('kantin.invoices.store');
         Route::get('kantin/invoices/{invoice}/print', [KantinInvoiceController::class, 'print'])->middleware('permission:accounting-access')->name('kantin.invoices.print');
         Route::post('kantin/invoices/{invoice}/pay', [KantinInvoiceController::class, 'pay'])->middleware('permission:accounting-create')->name('kantin.invoices.pay');

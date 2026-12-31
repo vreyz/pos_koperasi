@@ -207,7 +207,7 @@ class CheckoutService
             $lineShare = $subtotalAfterPromo > 0 ? $lineTotal / $subtotalAfterPromo : 0;
             $allocatedManualDiscount = (int) round($appliedManualDiscount * $lineShare);
             $netSellPrice = max(0, $lineTotal - $allocatedManualDiscount);
-            $profits = $netSellPrice - $totalBuyPrice;
+            $profits = $netSellPrice - ($detail->kantin_cost ?? $totalBuyPrice);
 
             $transaction->profits()->create([
                 'transaction_id' => $transaction->id,
@@ -249,7 +249,7 @@ class CheckoutService
                         userId: $userId,
                     );
                 }
-            } else {
+            } elseif (! $product->is_kantin) { // barang kantin: stok tidak dihitung
                 $baseQty = (int) round($cart->qty * (float) ($cart->conversion_factor ?? 1));
 
                 $pw = $warehouseId

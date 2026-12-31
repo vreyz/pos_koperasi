@@ -93,6 +93,9 @@ class OpnameAnchorService
             $consignmentOpenings = ConsignmentMovement::where('note', OpeningStockImportService::CONSIGNMENT_NOTE)->get()->keyBy('product_id');
             foreach ($counts as $sku => $physical) {
                 $product = $products[$sku];
+                if ($product->is_kantin) {
+                    continue; // stok barang kantin tidak dihitung
+                }
                 $muts = StockMutation::where('product_id', $product->id)->orderBy('created_at')->orderBy('id')->get();
                 $isOpening = fn ($m) => $m->reference_type === OpeningStockImportService::REFERENCE
                     || ($m->reference_type === 'consignment' && $m->reference_id === $consignmentOpenings->get($product->id)?->id)

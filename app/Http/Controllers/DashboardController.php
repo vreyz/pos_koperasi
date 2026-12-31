@@ -102,6 +102,7 @@ class DashboardController extends Controller
                 'warehouse_totals',
                 fn ($join) => $join->on('warehouse_totals.product_id', '=', 'products.id')
             )
+            ->where('products.is_kantin', false)
             ->where(function ($q) use ($includeLegacy) {
                 $q->where('warehouse_totals.warehouse_stock', '<', 10);
                 if ($includeLegacy) {

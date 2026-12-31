@@ -111,6 +111,7 @@ class StockOpnameController extends Controller
             ? collect()
             : Product::query()
                 ->with('category:id,name')
+                ->where('is_kantin', false)
                 ->where(function ($builder) use ($productFilters) {
                     $builder
                         ->where('title', 'like', '%'.$productFilters['search'].'%')

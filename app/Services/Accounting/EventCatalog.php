@@ -51,6 +51,12 @@ class EventCatalog
         return (float) Setting::get(self::KANTIN_SHARE_KEY, self::KANTIN_SHARE_DEFAULT);
     }
 
+    /** Bagian penjaga kantin dari penjualan, sesuai persen bagi hasil saat ini. */
+    public static function kantinKeeperPart(int $sales): int
+    {
+        return $sales - (int) round($sales * self::kantinShare() / 100);
+    }
+
     /** Definisi untuk form (tanpa logika jurnal). */
     public function definitions(): array
     {

@@ -61,7 +61,7 @@ class ExpirePendingTransactionsCommand extends Command
                     foreach ($locked->details as $detail) {
                         $product = $detail->product;
 
-                        if (! $product) {
+                        if (! $product || $product->is_kantin) { // barang kantin: stok tidak dihitung
                             continue;
                         }
 

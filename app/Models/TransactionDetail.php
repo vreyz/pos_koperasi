@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Accounting\EventCatalog;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -9,15 +10,17 @@ class TransactionDetail extends Model
 {
     use HasFactory;
 
-    /** Barang titipan: catat penitip & bagian penitip (harga titip x jumlah dasar) saat terjual. */
+    /** Saat terjual, catat bagian pihak lain: penitip (harga titip x jumlah dasar) atau penjaga kantin (sisa bagi hasil). */
     protected static function booted(): void
     {
         static::creating(function (TransactionDetail $detail) {
-            if ($detail->consignor_id || ! $detail->product_id) {
+            if ($detail->consignor_id || $detail->kantin_cost !== null || ! $detail->product_id) {
                 return;
             }
-            $product = Product::query()->select(['id', 'consignor_id', 'buy_price'])->find($detail->product_id);
-            if ($product?->consignor_id) {
+            $product = Product::query()->select(['id', 'consignor_id', 'buy_price', 'is_kantin'])->find($detail->product_id);
+            if ($product?->is_kantin) {
+                $detail->kantin_cost = EventCatalog::kantinKeeperPart((int) $detail->price);
+            } elseif ($product?->consignor_id) {
                 $baseQty = (float) $detail->qty * (float) ($detail->conversion_factor ?: 1);
                 $detail->consignor_id = $product->consignor_id;
                 $detail->consignment_cost = (int) round($baseQty * (int) $product->buy_price);
@@ -35,6 +38,7 @@ class TransactionDetail extends Model
         'product_id',
         'consignor_id',
         'consignment_cost',
+        'kantin_cost',
         'unit_id',
         'conversion_factor',
         'qty',
@@ -59,6 +63,7 @@ class TransactionDetail extends Model
         'pricing_rule_id' => 'integer',
         'pricing_rule_kind' => 'string',
         'conversion_factor' => 'decimal:4',
+        'kantin_cost' => 'integer',
     ];
 
     /**

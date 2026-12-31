@@ -151,12 +151,7 @@ class PosApiController extends Controller
 
         $products = Product::query()
             ->with('category')
-            ->when($warehouseId, function ($q) use ($warehouseId) {
-                $q->whereHas('warehouses', fn ($w) => $w->where('product_warehouse.warehouse_id', $warehouseId)
-                    ->where('product_warehouse.stock', '>', 0));
-            }, function ($q) {
-                $q->where('stock', '>', 0);
-            })
+            ->sellable($warehouseId)
             ->when($request->string('search')->toString(), function ($q, $search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('title', 'like', "%{$search}%")
@@ -313,7 +308,7 @@ class PosApiController extends Controller
                 ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
                 : (int) $product->stock;
 
-            if ($availableStock < $baseQty) {
+            if (! $product->is_kantin && $availableStock < $baseQty) {
                 return $this->error("Stok tidak mencukupi. Tersedia: {$availableStock}", 422);
             }
 
@@ -380,7 +375,7 @@ class PosApiController extends Controller
                 ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
                 : (int) $product->stock;
 
-            if ($availableStock < $baseQty) {
+            if (! $product->is_kantin && $availableStock < $baseQty) {
                 return $this->error("Stok tidak mencukupi. Tersedia: {$availableStock}", 422);
             }
         }

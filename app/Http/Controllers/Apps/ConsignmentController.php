@@ -88,7 +88,7 @@ class ConsignmentController extends Controller
             'today' => $date,
             'warehouses' => Warehouse::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'categories' => Category::orderBy('name')->get(['id', 'name']),
-            'otherProducts' => Product::whereNull('consignor_id')->orderBy('title')->get(['id', 'title', 'barcode']),
+            'otherProducts' => Product::whereNull('consignor_id')->where('is_kantin', false)->orderBy('title')->get(['id', 'title', 'barcode']),
             'cashAccounts' => self::CASH,
         ]);
     }
@@ -134,6 +134,9 @@ class ConsignmentController extends Controller
         }
         if ($product->consignor_id && (int) $product->consignor_id !== (int) $consignor->id) {
             return back()->withErrors(['product_id' => 'Barang ini sudah titipan penitip lain.']);
+        }
+        if ($product->is_kantin) {
+            return back()->withErrors(['product_id' => 'Ini barang kantin. Lepaskan tanda kantin dulu di halaman produk.']);
         }
         $product->update(['consignor_id' => $consignor->id]);
 

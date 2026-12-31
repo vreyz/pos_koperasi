@@ -101,6 +101,9 @@ class DineOrderController extends Controller
 
     private function availableStock(Product $product, $outlet): int
     {
+        if ($product->is_kantin) {
+            return PHP_INT_MAX; // stok barang kantin tidak dihitung
+        }
         if (! $outlet) {
             return $product->compositeStock();
         }
