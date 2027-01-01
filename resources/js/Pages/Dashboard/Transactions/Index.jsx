@@ -9,6 +9,7 @@ import { Head, router, usePage } from "@inertiajs/react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import POSLayout from "@/Layouts/POSLayout";
+import { MoneyInput } from "@/Components/Cooperative/inputs";
 import ProductGrid from "@/Components/POS/ProductGrid";
 import CartPanel from "@/Components/POS/CartPanel";
 import CustomerSelect from "@/Components/POS/CustomerSelect";
@@ -104,7 +105,9 @@ export default function Index({
     const emptyTender = { method: "", amount: "", cash_received: "", bank_account_id: null };
     const [splitTenders, setSplitTenders] = useState([{ ...emptyTender }, { ...emptyTender }]);
     const [selectedVoucherId, setSelectedVoucherId] = useState("");
-    const [openingCashInput, setOpeningCashInput] = useState("");
+    const { lastClosing } = usePage().props; // hitungan tutup kasir terakhir, tinggal dicek
+    const [openingCashInput, setOpeningCashInput] = useState(lastClosing?.cash ?? "");
+    const [openingGopayInput, setOpeningGopayInput] = useState(lastClosing?.gopay ?? "");
     const [shiftNotesInput, setShiftNotesInput] = useState("");
     const [shiftWarehouseId, setShiftWarehouseId] = useState(
         warehouses.length > 0 ? warehouses[0].id : ""
@@ -233,8 +236,9 @@ export default function Index({
         [carts]
     );
 
+    const shiftOpen = Boolean(activeCashierShift);
     useEffect(() => {
-        if (carts.length === 0) {
+        if (carts.length === 0 || !shiftOpen) {
             setPricingPreview({
                 items: [],
                 summary: {
@@ -285,6 +289,7 @@ export default function Index({
         };
     }, [
         selectedCustomer?.id,
+        shiftOpen,
         pricingDependency,
         discount,
         shipping,
@@ -364,7 +369,8 @@ export default function Index({
 
     const handleOpenShift = () => {
         router.post(route("cashier-shifts.store"), {
-            opening_cash: Number(openingCashInput || 0),
+            opening_cash: openingCashInput,
+            opening_gopay: openingGopayInput,
             notes: shiftNotesInput,
             warehouse_id: shiftWarehouseId || undefined,
             redirect_to: "transactions",
@@ -875,28 +881,26 @@ export default function Index({
                             <IconWallet size={28} />
                         </div>
                         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                            Shift kasir belum dibuka
+                            Buka kasir
                         </h1>
                         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                            Buka shift terlebih dulu untuk mengaktifkan transaksi, keranjang, dan cash closing.
+                            {lastClosing ? "Isian di bawah diambil dari tutup kasir terakhir. Hitung uangnya, lalu ubah bila jumlahnya berbeda." : "Hitung uang tunai di laci dan saldo GoPay sekarang, lalu catat di sini."}
                         </p>
 
                         <div className="mt-6 grid gap-4 md:grid-cols-2">
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Modal Awal
+                                    Uang tunai di laci
                                 </label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={openingCashInput}
-                                    onChange={(event) => setOpeningCashInput(event.target.value)}
-                                    className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                    placeholder="0"
-                                />
+                                <MoneyInput value={openingCashInput} onChange={setOpeningCashInput} placeholder="0" />
                                 {errors?.opening_cash && (
                                     <p className="mt-2 text-xs text-rose-500">{errors.opening_cash}</p>
                                 )}
+                            </div>
+                            <div>
+                                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Saldo GoPay</label>
+                                <MoneyInput value={openingGopayInput} onChange={setOpeningGopayInput} placeholder="Kosongkan bila tidak ada" />
+                                {errors?.opening_gopay && <p className="mt-2 text-xs text-rose-500">{errors.opening_gopay}</p>}
                             </div>
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -946,7 +950,7 @@ export default function Index({
                                     className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary-500 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-primary-600"
                                 >
                                     <IconWallet size={18} />
-                                    <span>Buka Shift Sekarang</span>
+                                    <span>Buka Kasir</span>
                                 </button>
                             )}
                             <button

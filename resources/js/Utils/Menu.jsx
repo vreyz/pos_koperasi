@@ -80,6 +80,14 @@ export default function Menu({ includeHidden = false } = {}) {
                     icon: <IconLayout2 size={20} strokeWidth={1.5} />,
                     permissions: hasAnyPermission(["dashboard-access"]),
                 },
+                {
+                    title: "Kedaluwarsa Barang",
+                    href: route("product-expiry.index"),
+                    active: url.startsWith("/dashboard/product-expiry"),
+                    icon: <IconCalendarExclamation size={20} strokeWidth={1.5} />,
+                    badge: (props.expiryAlert?.expired || 0) + (props.expiryAlert?.soon || 0),
+                    permissions: hasAnyPermission(["products-access"]),
+                },
             ],
         },
         {
@@ -262,13 +270,6 @@ export default function Menu({ includeHidden = false } = {}) {
                     active: url.startsWith("/dashboard/stock-mutations"),
                     icon: <IconChartArrowsVertical size={20} strokeWidth={1.5} />,
                     permissions: hasAnyPermission(["stock-mutations-access"]),
-                },
-                {
-                    title: "Kedaluwarsa Barang",
-                    href: route("product-expiry.index"),
-                    active: url.startsWith("/dashboard/product-expiry"),
-                    icon: <IconCalendarExclamation size={20} strokeWidth={1.5} />,
-                    permissions: hasAnyPermission(["products-access"]),
                 },
                 {
                     title: t("sidebar.items.stockTransfers"),

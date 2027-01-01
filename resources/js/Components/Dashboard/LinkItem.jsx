@@ -8,6 +8,7 @@ export default function LinkItem({
     access,
     title,
     sidebarOpen,
+    badge = 0,
     ...props
 }) {
     const { url } = usePage();
@@ -44,6 +45,9 @@ export default function LinkItem({
                     {icon}
                 </span>
                 <span className="truncate">{title}</span>
+                {badge > 0 && (
+                    <span className="ml-auto shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{badge}</span>
+                )}
             </Link>
         );
     }
@@ -53,7 +57,7 @@ export default function LinkItem({
         <Link
             href={href}
             className={`
-                w-full flex justify-center py-2.5
+                relative w-full flex justify-center py-2.5
                 transition-all duration-200
                 ${
                     isActive
@@ -61,10 +65,11 @@ export default function LinkItem({
                         : "text-slate-400 hover:text-white hover:bg-white/5"
                 }
             `}
-            title={title}
+            title={badge > 0 ? `${title} (${badge})` : title}
             {...props}
         >
             {icon}
+            {badge > 0 && <span className="absolute right-5 top-2 h-2.5 w-2.5 rounded-full bg-red-600" />}
         </Link>
     );
 }

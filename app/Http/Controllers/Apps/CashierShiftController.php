@@ -62,6 +62,7 @@ class CashierShiftController extends Controller
             'cashiers' => $cashiers,
             'activeShift' => $activeShift ? $this->transformShift($activeShift) : null,
             'warehouses' => $warehouses,
+            'lastClosing' => $activeShift ? null : $this->cashierShiftService->lastClosing($request->user()),
             'canForceClose' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-force-close'),
         ]);
     }
@@ -90,6 +91,7 @@ class CashierShiftController extends Controller
             openingCash: (int) $request->validated('opening_cash'),
             notes: $request->validated('notes'),
             warehouseId: $warehouse?->id,
+            openingGopay: $request->validated('opening_gopay'),
         );
 
         $this->auditLogService->log(
@@ -150,6 +152,7 @@ class CashierShiftController extends Controller
             actualCash: (int) $request->validated('actual_cash'),
             closeNotes: $request->validated('close_notes'),
             forceClose: $forceClose,
+            actualGopay: $request->validated('actual_gopay'),
         );
 
         $this->auditLogService->log(
@@ -255,6 +258,8 @@ class CashierShiftController extends Controller
             'opened_at' => optional($shift->opened_at)?->toISOString(),
             'closed_at' => optional($shift->closed_at)?->toISOString(),
             'opening_cash' => (int) $shift->opening_cash,
+            'opening_gopay' => $shift->opening_gopay,
+            'actual_gopay' => $shift->actual_gopay,
             'expected_cash' => $shift->isOpen() ? $summary['expected_cash'] : (int) $shift->expected_cash,
             'actual_cash' => $shift->actual_cash !== null ? (int) $shift->actual_cash : null,
             'cash_difference' => $shift->isOpen()
@@ -309,6 +314,8 @@ class CashierShiftController extends Controller
         return [
             'status' => $shift->status,
             'opening_cash' => (int) $shift->opening_cash,
+            'opening_gopay' => $shift->opening_gopay,
+            'actual_gopay' => $shift->actual_gopay,
             'expected_cash' => (int) ($shift->expected_cash ?? $shift->opening_cash),
             'actual_cash' => $shift->actual_cash !== null ? (int) $shift->actual_cash : null,
             'cash_difference' => $shift->cash_difference !== null ? (int) $shift->cash_difference : null,

@@ -27,7 +27,7 @@ export default function ExpiryAlert() {
                 </p>
             </div>
             {href && (
-                <Link href={href} className="flex-shrink-0 rounded-lg bg-white px-4 py-2 text-sm font-semibold !text-slate-900 hover:bg-slate-100">
+                <Link href={href} className="flex-shrink-0 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:opacity-90 dark:bg-white dark:text-slate-900">
                     Lihat barangnya
                 </Link>
             )}

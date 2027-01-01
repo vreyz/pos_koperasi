@@ -161,6 +161,9 @@ class ThermalPrintService
         $lines[] = $this->leftRight('Total Retur', (string) $shift->sales_returns_count, $maxWidth);
         $lines[] = $this->line($maxWidth);
         $lines[] = $this->leftRight('MODAL AWAL', number_format((int) $shift->opening_cash, 0, ',', '.'), $maxWidth);
+        if ($shift->opening_gopay !== null) {
+            $lines[] = $this->leftRight('GOPAY AWAL', number_format($shift->opening_gopay, 0, ',', '.'), $maxWidth);
+        }
         $lines[] = $this->leftRight('EXPECTED CASH', number_format((int) $shift->expected_cash, 0, ',', '.'), $maxWidth);
 
         if ($shift->actual_cash !== null) {
@@ -169,6 +172,9 @@ class ThermalPrintService
                 ? 'SELISIH (BALANCE)'
                 : 'SELISIH';
             $lines[] = $this->leftRight($diffLabel, number_format((int) $shift->cash_difference, 0, ',', '.'), $maxWidth);
+        }
+        if ($shift->actual_gopay !== null) {
+            $lines[] = $this->leftRight('GOPAY AKHIR', number_format($shift->actual_gopay, 0, ',', '.'), $maxWidth);
         }
 
         $lines[] = $this->line($maxWidth);

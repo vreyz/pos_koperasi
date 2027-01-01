@@ -50,38 +50,22 @@ class CashierShiftService
     }
 
     /**
-     * Shift aktif pengguna; bila belum ada, dibuka otomatis. Modal awal = uang terakhir di laci (hasil hitung
-     * saat shift sebelumnya di gudang itu ditutup). Null bila pengguna tidak boleh membuka shift, atau
-     * gudangnya lebih dari satu dan belum ada shift sebelumnya sebagai patokan.
+     * Uang tunai & saldo GoPay pada tutup kasir terakhir, untuk mengisi awal formulir buka kasir.
+     * Null bila belum ada, atau bila gudangnya lebih dari satu (uangnya bisa beda laci).
+     *
+     * @return array{cash: int, gopay: ?int, closed_at: string}|null
      */
-    public function activeOrAutoOpen(User $user): ?CashierShift
+    public function lastClosing(User $user): ?array
     {
-        if (($shift = $this->getActiveShiftForUser($user->id)) || ! $user->can('cashier-shifts-open')) {
-            return $shift;
-        }
         $warehouses = $this->outletAccessService->salesWarehousesFor($user);
-        $warehouse = $warehouses->count() === 1
-            ? $warehouses->first()
-            : $warehouses->firstWhere('id', CashierShift::where('user_id', $user->id)->latest('opened_at')->value('warehouse_id'));
-        if (! $warehouse) {
-            return null;
-        }
+        $shift = $warehouses->count() === 1
+            ? CashierShift::where('warehouse_id', $warehouses->first()->id)->whereNotNull('closed_at')->latest('closed_at')->latest('id')->first()
+            : null;
 
-        return DB::transaction(function () use ($user, $warehouse) {
-            User::whereKey($user->id)->lockForUpdate()->first(); // dua halaman dibuka bersamaan tetap satu shift
-            if ($shift = $this->getActiveShiftForUser($user->id)) {
-                return $shift;
-            }
-            $cash = (int) CashierShift::where('warehouse_id', $warehouse->id)->whereNotNull('closed_at')->latest('closed_at')->latest('id')->value('actual_cash');
-            $shift = $this->openShift($user, $user, max(0, $cash), 'Dibuka otomatis', $warehouse->id);
-            app(AuditLogService::class)->log(event: 'cashier_shift.opened', module: 'cashier_shifts', auditable: $shift, description: 'Shift kasir dibuka otomatis.',
-                after: ['status' => $shift->status, 'opening_cash' => $shift->opening_cash], meta: ['cashier_id' => $user->id, 'opened_by' => $user->id]);
-
-            return $shift;
-        });
+        return $shift ? ['cash' => max(0, (int) $shift->actual_cash), 'gopay' => $shift->actual_gopay, 'closed_at' => $shift->closed_at->toISOString()] : null;
     }
 
-    public function openShift(User $cashier, User $actor, int $openingCash, ?string $notes = null, ?int $warehouseId = null): CashierShift
+    public function openShift(User $cashier, User $actor, int $openingCash, ?string $notes = null, ?int $warehouseId = null, ?int $openingGopay = null): CashierShift
     {
         $existing = CashierShift::query()
             ->open()
@@ -99,6 +83,7 @@ class CashierShiftService
             'opened_by' => $actor->id,
             'opened_at' => now(),
             'opening_cash' => $openingCash,
+            'opening_gopay' => $openingGopay,
             'expected_cash' => $openingCash,
             'notes' => $notes,
             'warehouse_id' => $warehouseId,
@@ -206,7 +191,8 @@ class CashierShiftService
         User $actor,
         int $actualCash,
         ?string $closeNotes = null,
-        bool $forceClose = false
+        bool $forceClose = false,
+        ?int $actualGopay = null
     ): CashierShift {
         if (! $shift->isOpen()) {
             throw ValidationException::withMessages([
@@ -214,7 +200,7 @@ class CashierShiftService
             ]);
         }
 
-        return DB::transaction(function () use ($shift, $actor, $actualCash, $closeNotes, $forceClose) {
+        return DB::transaction(function () use ($shift, $actor, $actualCash, $closeNotes, $forceClose, $actualGopay) {
             $lockedShift = CashierShift::query()->lockForUpdate()->findOrFail($shift->id);
 
             if (! $lockedShift->isOpen()) {
@@ -228,6 +214,7 @@ class CashierShiftService
 
             $lockedShift->update([
                 'actual_cash' => $actualCash,
+                'actual_gopay' => $actualGopay,
                 'expected_cash' => $summary['expected_cash'],
                 'cash_sales_total' => $summary['cash_sales_total'],
                 'non_cash_sales_total' => $summary['non_cash_sales_total'],
@@ -260,6 +247,7 @@ class CashierShiftService
             'id' => $shift->id,
             'status' => $shift->status,
             'opening_cash' => (int) $shift->opening_cash,
+            'opening_gopay' => $shift->opening_gopay,
             'opened_at' => optional($shift->opened_at)?->toISOString(),
             'notes' => $shift->notes,
             'warehouse' => $shift->warehouse ? [

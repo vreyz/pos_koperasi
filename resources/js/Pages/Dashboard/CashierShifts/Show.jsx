@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { MoneyInput } from "@/Components/Cooperative/inputs";
 import {
     IconArrowLeft,
     IconCashBanknote,
@@ -47,6 +48,7 @@ export default function Show({ cashierShift, canForceClose = false }) {
     const [actualCash, setActualCash] = useState(
         cashierShift.actual_cash !== null ? String(cashierShift.actual_cash) : ""
     );
+    const [actualGopay, setActualGopay] = useState("");
     const [closeNotes, setCloseNotes] = useState(cashierShift.close_notes || "");
 
     const canCloseShift = useMemo(() => {
@@ -76,7 +78,8 @@ export default function Show({ cashierShift, canForceClose = false }) {
         event.preventDefault();
 
         router.post(route("cashier-shifts.close", cashierShift.id), {
-            actual_cash: actualCashNumber,
+            actual_cash: actualCash,
+            actual_gopay: actualGopay,
             close_notes: closeNotes,
         });
     };
@@ -222,6 +225,14 @@ export default function Show({ cashierShift, canForceClose = false }) {
                                         {cashierShift.cash_difference === null ? "-" : formatCurrency(cashierShift.cash_difference)}
                                     </span>
                                 </div>
+                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
+                                    <span className="text-sm text-slate-500 dark:text-slate-400">GoPay saat buka</span>
+                                    <span className="font-semibold text-slate-900 dark:text-white">{cashierShift.opening_gopay === null ? "-" : formatCurrency(cashierShift.opening_gopay)}</span>
+                                </div>
+                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
+                                    <span className="text-sm text-slate-500 dark:text-slate-400">GoPay saat tutup</span>
+                                    <span className="font-semibold text-slate-900 dark:text-white">{cashierShift.actual_gopay === null ? "-" : formatCurrency(cashierShift.actual_gopay)}</span>
+                                </div>
                             </div>
                         </div>
 
@@ -231,21 +242,20 @@ export default function Show({ cashierShift, canForceClose = false }) {
                                     Tutup Shift
                                 </h2>
                                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                                    Input kas fisik akhir untuk finalisasi cash closing.
+                                    Hitung uang tunai di laci dan saldo GoPay. Angka ini menjadi isian awal saat kasir dibuka lagi.
                                 </p>
                                 <form onSubmit={handleCloseShift} className="mt-4 space-y-4">
                                     <div>
                                         <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Kas Fisik Aktual</label>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            value={actualCash}
-                                            onChange={(event) => setActualCash(event.target.value)}
-                                            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                        />
+                                        <MoneyInput value={actualCash} onChange={setActualCash} placeholder="0" />
                                         {errors?.actual_cash && (
                                             <p className="mt-2 text-xs text-rose-500">{errors.actual_cash}</p>
                                         )}
+                                    </div>
+                                    <div>
+                                        <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Saldo GoPay</label>
+                                        <MoneyInput value={actualGopay} onChange={setActualGopay} placeholder="Kosongkan bila tidak ada" />
+                                        {errors?.actual_gopay && <p className="mt-2 text-xs text-rose-500">{errors.actual_gopay}</p>}
                                     </div>
                                     <div>
                                         <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Catatan Closing</label>

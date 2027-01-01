@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { MoneyInput } from "@/Components/Cooperative/inputs";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
 import { useAuthorization } from "@/Utils/authorization";
@@ -35,10 +36,12 @@ export default function Index({
     cashiers = [],
     activeShift = null,
     warehouses = [],
+    lastClosing = null,
 }) {
     const { auth, errors } = usePage().props;
     const { can } = useAuthorization();
-    const [openingCash, setOpeningCash] = useState("");
+    const [openingCash, setOpeningCash] = useState(lastClosing?.cash ?? "");
+    const [openingGopay, setOpeningGopay] = useState(lastClosing?.gopay ?? "");
     const [notes, setNotes] = useState("");
     const [warehouseId, setWarehouseId] = useState(warehouses.length > 0 ? warehouses[0].id : "");
     const [cashModal, setCashModal] = useState(null); // 'in' | 'out' | null
@@ -74,7 +77,8 @@ export default function Index({
         event.preventDefault();
 
         const payload = {
-            opening_cash: Number(openingCash || 0),
+            opening_cash: openingCash,
+            opening_gopay: openingGopay,
             notes,
         };
         if (warehouseId) {
@@ -147,22 +151,20 @@ export default function Index({
                             </p>
                         </div>
 
-                        <form onSubmit={handleOpenShift} className="grid gap-4 md:grid-cols-4">
+                        <form onSubmit={handleOpenShift} className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Modal Awal
+                                    Uang tunai di laci
                                 </label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={openingCash}
-                                    onChange={(event) => setOpeningCash(event.target.value)}
-                                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                    placeholder="0"
-                                />
+                                <MoneyInput value={openingCash} onChange={setOpeningCash} placeholder="0" />
                                 {errors?.opening_cash && (
                                     <p className="mt-2 text-xs text-rose-500">{errors.opening_cash}</p>
                                 )}
+                            </div>
+                            <div>
+                                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Saldo GoPay</label>
+                                <MoneyInput value={openingGopay} onChange={setOpeningGopay} placeholder="Kosongkan bila tidak ada" />
+                                {errors?.opening_gopay && <p className="mt-2 text-xs text-rose-500">{errors.opening_gopay}</p>}
                             </div>
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -230,6 +232,7 @@ export default function Index({
                             <p className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
                                 {formatCurrency(activeShift.opening_cash)}
                             </p>
+                            {activeShift.opening_gopay !== null && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">GoPay {formatCurrency(activeShift.opening_gopay)}</p>}
                         </div>
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -425,7 +428,7 @@ export default function Index({
                                                     {shift.user?.name || "-"}
                                                 </p>
                                                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                    Modal {formatCurrency(shift.opening_cash)}
+                                                    Modal {formatCurrency(shift.opening_cash)}{shift.opening_gopay !== null && ` · GoPay ${formatCurrency(shift.opening_gopay)}`}
                                                 </p>
                                             </div>
                                         </Table.Td>

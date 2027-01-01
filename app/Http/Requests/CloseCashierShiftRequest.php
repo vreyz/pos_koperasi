@@ -15,6 +15,7 @@ class CloseCashierShiftRequest extends FormRequest
     {
         return [
             'actual_cash' => ['required', 'integer', 'min:0'],
+            'actual_gopay' => ['nullable', 'integer', 'min:0'],
             'close_notes' => ['nullable', 'string', 'max:1000'],
         ];
     }

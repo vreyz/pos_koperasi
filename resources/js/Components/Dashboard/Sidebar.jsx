@@ -119,6 +119,7 @@ export default function Sidebar({ sidebarOpen }) {
                                             title={detail.title}
                                             icon={detail.icon}
                                             href={detail.href}
+                                            badge={detail.badge}
                                             access={detail.permissions}
                                             sidebarOpen={sidebarOpen}
                                         />

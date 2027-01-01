@@ -64,37 +64,28 @@ class CashierShiftTest extends TestCase
         $this->assertSame(CashierShift::STATUS_OPEN, $shift->status);
     }
 
-    public function test_shift_opens_by_itself_with_the_last_counted_cash(): void
+    public function test_cash_and_gopay_are_recorded_and_offered_at_the_next_opening(): void
     {
-        $toko = Warehouse::create(['code' => 'TOKO', 'name' => 'Toko', 'type' => 'main', 'is_active' => true, 'sort_order' => 0]);
-        $cashier = $this->createUserWithPermissions(['transactions-access', 'cashier-shifts-open']);
+        Warehouse::create(['code' => 'TOKO', 'name' => 'Toko', 'type' => 'main', 'is_active' => true, 'sort_order' => 0]);
+        $cashier = $this->createUserWithPermissions(['transactions-access', 'cashier-shifts-access', 'cashier-shifts-open', 'cashier-shifts-close']);
+        $this->actingAs($cashier);
 
-        $this->actingAs($cashier)->get(route('transactions.index'))->assertRedirect(route('transactions.index'));
-        $this->get(route('transactions.index'))->assertInertia(fn (Assert $page) => $page->where('activeCashierShift.opening_cash', 0));
+        // Kasir tidak terbuka sendiri, dan uang tunai wajib dicatat.
+        $this->get(route('transactions.index'))->assertInertia(fn (Assert $page) => $page->where('activeCashierShift', null)->where('lastClosing', null));
+        $this->post(route('cashier-shifts.store'), ['opening_cash' => '', 'opening_gopay' => 50000])->assertSessionHasErrors('opening_cash');
+        $this->post(route('cashier-shifts.store'), ['opening_cash' => 100000, 'opening_gopay' => 50000, 'redirect_to' => 'transactions'])->assertRedirect(route('transactions.index'));
         $shift = CashierShift::sole();
-        $this->assertSame([$cashier->id, $toko->id], [$shift->user_id, $shift->warehouse_id]);
+        $this->assertSame([100000, 50000], [$shift->opening_cash, $shift->opening_gopay]);
 
-        // Ditutup dengan uang 250.000 di laci: kasir berikutnya mulai dari angka itu, juga lewat keranjang.
-        app(CashierShiftService::class)->closeShift($shift, $cashier, 250000);
-        $next = $this->createUserWithPermissions(['transactions-access', 'cashier-shifts-open']);
-        $this->actingAs($next)->getJson(route('transactions.held'))->assertOk();
-        $this->assertSame(250000, (int) CashierShift::open()->sole()->opening_cash);
+        // Saldo GoPay tidak ikut dihitung sebagai uang tunai di laci.
+        $this->post(route('cashier-shifts.close', $shift), ['actual_cash' => 100000, 'actual_gopay' => 75000])->assertSessionHasNoErrors();
+        $this->assertSame([0, 75000], [(int) $shift->fresh()->cash_difference, $shift->fresh()->actual_gopay]);
+        $this->assertStringContainsString('GOPAY AKHIR', app(\App\Services\ThermalPrintService::class)->generateShiftReportHtml($shift->fresh(), 'Z'));
+        $this->get(route('transactions.index'))->assertInertia(fn (Assert $page) => $page->where('lastClosing.cash', 100000)->where('lastClosing.gopay', 75000));
 
-        // Tanpa izin buka shift, tetap tidak dibuka.
-        $viewer = $this->createUserWithPermissions(['transactions-access']);
-        $this->actingAs($viewer)->get(route('transactions.index'))->assertOk();
-        $this->assertSame(2, CashierShift::count());
-    }
-
-    public function test_user_with_several_warehouses_continues_at_the_last_one(): void
-    {
-        Warehouse::create(['code' => 'A', 'name' => 'A', 'type' => 'main', 'is_active' => true, 'sort_order' => 0]);
-        $b = Warehouse::create(['code' => 'B', 'name' => 'B', 'type' => 'main', 'is_active' => true, 'sort_order' => 1]);
-        $cashier = $this->createUserWithPermissions(['transactions-access', 'cashier-shifts-open']);
-        $service = app(CashierShiftService::class);
-        $this->assertNull($service->activeOrAutoOpen($cashier), 'belum tahu gudangnya: pengguna memilih sendiri');
-        $service->closeShift($service->openShift($cashier, $cashier, 0, null, $b->id), $cashier, 0);
-        $this->assertSame($b->id, $service->activeOrAutoOpen($cashier)->warehouse_id);
+        // GoPay boleh dikosongkan: tersimpan sebagai tidak dicatat, bukan nol.
+        $this->post(route('cashier-shifts.store'), ['opening_cash' => 100000, 'opening_gopay' => ''])->assertSessionHasNoErrors();
+        $this->assertNull(CashierShift::open()->sole()->opening_gopay);
     }
 
     public function test_cashier_cannot_open_second_shift_while_first_is_active(): void
