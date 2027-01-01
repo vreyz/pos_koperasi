@@ -58,12 +58,12 @@ class AuthenticatedSessionController extends Controller
 
         $routePriority = [
             'transactions-access' => 'transactions.index',
+            'dashboard-access' => 'dashboard',
             'receivables-access' => 'receivables.index',
             'payables-access' => 'payables.index',
             'customers-access' => 'customers.index',
             'suppliers-access' => 'suppliers.index',
             'reports-access' => 'reports.sales.index',
-            'dashboard-access' => 'dashboard',
         ];
 
         $defaultRoute = 'dashboard.access';

@@ -38,14 +38,14 @@ const cards = [
         desc: "Catat hutang supplier",
         icon: <IconCurrencyDollar size={22} />,
         route: "payables.index",
-        perms: ["payables-access"],
+        perms: ["payables-access", "payables-view"],
     },
     {
         title: "Supplier",
         desc: "Kelola data supplier",
         icon: <IconBuildingWarehouse size={22} />,
         route: "suppliers.index",
-        perms: ["suppliers-access"],
+        perms: ["suppliers-access", "suppliers-view"],
     },
     {
         title: "Laporan",

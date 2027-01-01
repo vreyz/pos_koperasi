@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Head, Link, router, useForm } from "@inertiajs/react";
+import { useAuthorization } from "@/Utils/authorization";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconBuildingWarehouse, IconPrinter, IconTrash } from "@tabler/icons-react";
 import { Badge, Field, PageHeader, Panel, Stat, btn, inputBase, inputClass, rupiah, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
@@ -11,6 +12,11 @@ const fmtQty = (q) => Number(q || 0).toLocaleString("id-ID");
 /** Satu penitip: barang titipan, titip/tarik, penjualan per periode, Instruksi Pembayaran. */
 export default function Show({ consignor, summary, products, movements, payments, period, sales, nextNumber, today, warehouses, categories, otherProducts, cashAccounts }) {
     useFlashToasts();
+    const { can, canAny } = useAuthorization();
+    const canEdit = can("products-edit");
+    const canMove = canAny(["products-edit", "consignments-move"]);
+    const canBill = canAny(["products-edit", "consignments-pay"]);
+    const canPay = can("consignments-pay");
     const defaultWh = warehouses[0]?.id || "";
     const productOpts = useMemo(() => products.map((p) => ({ value: p.id, label: p.title, sub: `stok ${fmtQty(p.stock)}` })), [products]);
     const otherOpts = useMemo(() => otherProducts.map((p) => ({ value: p.id, label: p.title, sub: p.barcode })), [otherProducts]);
@@ -85,7 +91,7 @@ export default function Show({ consignor, summary, products, movements, payments
                                                         <button type="button" className="mr-2 text-xs font-medium text-primary-600" onClick={() => router.put(route("consignments.products.price", [consignor.id, p.id]), { buy_price: edit.buy_price, sell_price: edit.sell_price }, { preserveScroll: true, onSuccess: () => setEdit(null) })}>Simpan</button>
                                                         <button type="button" className="text-xs text-slate-500" onClick={() => setEdit(null)}>Batal</button>
                                                     </>
-                                                ) : (
+                                                ) : canEdit && (
                                                     <>
                                                         <button type="button" className="mr-2 text-xs font-medium text-primary-600" onClick={() => setEdit({ id: p.id, buy_price: p.buy_price, sell_price: p.sell_price })}>Ubah harga</button>
                                                         <button type="button" className="text-xs text-slate-500" onClick={() => confirm(`Lepaskan ${p.title} dari daftar titipan? Penjualan berikutnya dianggap barang koperasi.`) && router.post(route("consignments.products.attach", consignor.id), { product_id: p.id, detach: true }, { preserveScroll: true })}>Lepas</button>
@@ -140,13 +146,13 @@ export default function Show({ consignor, summary, products, movements, payments
                                 </tbody>
                             </table>
                         </div>
-                        <form className="grid gap-2 border-t border-slate-100 p-3 sm:grid-cols-4 dark:border-slate-800" onSubmit={(e) => { e.preventDefault(); ip.post(route("consignments.payments.store", consignor.id), { preserveScroll: true }); }}>
+                        {canBill && <form className="grid gap-2 border-t border-slate-100 p-3 sm:grid-cols-4 dark:border-slate-800" onSubmit={(e) => { e.preventDefault(); ip.post(route("consignments.payments.store", consignor.id), { preserveScroll: true }); }}>
                             <Field label="Tanggal instruksi"><input type="date" className={inputClass} value={ip.data.date} onChange={(e) => setIpDate(e.target.value)} /></Field>
                             <Field label="Nomor" error={ip.errors.number} hint="Urut per tahun; boleh diubah"><input className={inputClass} value={ip.data.number} onChange={(e) => ip.setData("number", e.target.value)} /></Field>
                             <Field label="Penanda tangan"><input className={inputClass} value={ip.data.signer} onChange={(e) => ip.setData("signer", e.target.value)} placeholder="Nama pengurus" /></Field>
                             <div className="flex items-end"><button type="submit" className={btn.primary} disabled={ip.processing || !sales.length}>Buat instruksi pembayaran</button></div>
                             {ip.errors.period_from && <p className="text-xs text-danger-600 sm:col-span-4">{ip.errors.period_from}</p>}
-                        </form>
+                        </form>}
                     </Panel>
 
                     <Panel title="Instruksi pembayaran">
@@ -162,8 +168,8 @@ export default function Show({ consignor, summary, products, movements, payments
                                             <a className="mr-3 inline-flex items-center gap-1 text-xs font-medium text-primary-600" href={route("consignments.payments.print", p.id)} target="_blank" rel="noreferrer"><IconPrinter size={14} /> Cetak</a>
                                             {p.status !== "paid" && (
                                                 <>
-                                                    <button type="button" className="mr-3 text-xs font-medium text-success-700" onClick={() => setPay({ ...pay, id: p.id })}>Tandai dibayar</button>
-                                                    <button type="button" className="text-xs text-danger-600" onClick={() => confirm(`Hapus ${p.number}?`) && router.delete(route("consignments.payments.destroy", p.id), { preserveScroll: true })}><IconTrash size={14} /></button>
+                                                    {canPay && <button type="button" className="mr-3 text-xs font-medium text-success-700" onClick={() => setPay({ ...pay, id: p.id })}>Tandai dibayar</button>}
+                                                    {canBill && <button type="button" className="text-xs text-danger-600" onClick={() => confirm(`Hapus ${p.number}?`) && router.delete(route("consignments.payments.destroy", p.id), { preserveScroll: true })}><IconTrash size={14} /></button>}
                                                 </>
                                             )}
                                         </td>
@@ -204,7 +210,7 @@ export default function Show({ consignor, summary, products, movements, payments
                 </div>
 
                 <div className="space-y-4">
-                    <Panel title="Titip masuk / tarik barang">
+                    {canMove && <Panel title="Titip masuk / tarik barang">
                         <form className="space-y-3 p-3" onSubmit={(e) => { e.preventDefault(); mv.post(route("consignments.moves.store", consignor.id), { preserveScroll: true, onSuccess: () => mv.reset("qty", "note") }); }}>
                             <div className="flex gap-2">
                                 {[["in", "Titip masuk"], ["out", "Ditarik pemilik"]].map(([k, l]) => (
@@ -225,9 +231,9 @@ export default function Show({ consignor, summary, products, movements, payments
                             <button type="submit" className={btn.primary} disabled={mv.processing || !mv.data.product_id}>Simpan</button>
                             <p className="text-xs text-slate-500">Hanya mengubah stok. Tidak ada jurnal karena barang bukan milik koperasi.</p>
                         </form>
-                    </Panel>
+                    </Panel>}
 
-                    <Panel title="Tambah barang titipan baru">
+                    {canEdit && <><Panel title="Tambah barang titipan baru">
                         <form className="space-y-3 p-3" onSubmit={(e) => { e.preventDefault(); add.post(route("consignments.products.store", consignor.id), { preserveScroll: true, onSuccess: () => add.reset() }); }}>
                             <Field label="Nama barang" error={add.errors.title}><input className={inputClass} value={add.data.title} onChange={(e) => add.setData("title", e.target.value)} required /></Field>
                             <Field label="Barcode (kosong = otomatis)" error={add.errors.barcode}><input className={inputClass} value={add.data.barcode} onChange={(e) => add.setData("barcode", e.target.value)} /></Field>
@@ -273,7 +279,7 @@ export default function Show({ consignor, summary, products, movements, payments
                             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!info.data.is_active} onChange={(e) => info.setData("is_active", e.target.checked)} /> Penitip aktif</label>
                             <button type="submit" className={btn.secondary} disabled={info.processing}>Simpan data penitip</button>
                         </form>
-                    </Panel>
+                    </Panel></>}
                 </div>
             </div>
         </>

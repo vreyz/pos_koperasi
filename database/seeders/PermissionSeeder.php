@@ -54,6 +54,16 @@ class PermissionSeeder extends Seeder
         $create('pricing-rules-update');
         $create('pricing-rules-delete');
 
+        // hak rinci untuk pembagian tugas 7 role (lihat RoleSeeder)
+        $create('settings-manage');
+        $create('product-expiry-edit');
+        $create('consignments-move');
+        $create('consignments-pay');
+        $create('kantin-manage');
+        $create('transactions-view');
+        $create('suppliers-view');
+        $create('payables-view');
+
         // koperasi: pegawai, simpanan, SHU
         $create('employees-access');
         $create('employees-create');

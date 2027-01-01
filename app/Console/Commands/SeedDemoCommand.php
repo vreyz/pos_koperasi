@@ -60,7 +60,7 @@ class SeedDemoCommand extends Command
         $this->newLine();
         $this->info('Demo data regenerated! Login (password: "password"):');
         $this->line('  - arya@gmail.com     (super-admin, semua outlet)');
-        $this->line('  - manager@gmail.com  (manager, outlet MAL + TKB)');
+        $this->line('  - manager@gmail.com  (Kepala Unit Usaha, outlet MAL + TKB)');
         $this->line('  - cashier@gmail.com  (kasir, outlet MAL)');
 
         return self::SUCCESS;

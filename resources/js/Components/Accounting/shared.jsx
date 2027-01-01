@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, router } from "@inertiajs/react";
+import { useAuthorization } from "@/Utils/authorization";
 import { inputBase, btn } from "@/Components/Cooperative/ui";
 import { SearchSelect } from "@/Components/Cooperative/inputs";
 
@@ -42,9 +43,11 @@ const TABS = [
 ];
 
 export function AccountingTabs() {
+    const { can } = useAuthorization();
+    const tabs = TABS.filter(([name]) => can(name === "accounting.record" ? "accounting-create" : "accounting-access") || (name === "accounting.kantin" && can("kantin-manage")));
     return (
         <div className="no-scrollbar mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800 print:hidden">
-            {TABS.map(([name, label]) => {
+            {tabs.map(([name, label]) => {
                 const active = route().current(name);
                 return (
                     <Link

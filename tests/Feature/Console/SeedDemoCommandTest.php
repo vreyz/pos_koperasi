@@ -54,7 +54,7 @@ class SeedDemoCommandTest extends TestCase
         $manager = User::where('email', 'manager@gmail.com')->first();
 
         $this->assertNotNull($manager);
-        $this->assertTrue($manager->hasRole('manager'));
+        $this->assertTrue($manager->hasRole('Kepala Unit Usaha'));
         $this->assertFalse($manager->hasRole('super-admin'));
         $this->assertSame(2, $manager->outlets()->count());
 

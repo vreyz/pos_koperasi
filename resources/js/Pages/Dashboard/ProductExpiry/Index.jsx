@@ -49,7 +49,7 @@ function RowForm({ batch, mode, onDone }) {
 export default function Index({ batches, undated, over, exempt, focus }) {
     useFlashToasts();
     const { can } = useAuthorization();
-    const canEdit = can("products-edit");
+    const canEdit = can("products-edit") || can("product-expiry-edit");
     const canDispose = can("stock-opnames-finalize");
     const [days, setDays] = useState(30);
     const [search, setSearch] = useState(focus?.title || "");

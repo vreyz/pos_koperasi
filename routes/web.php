@@ -151,7 +151,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     // import/export
     Route::get('/export/products', [ImportExportController::class, 'exportProducts'])->middleware('permission:products-export')->name('export.products');
     Route::get('/export/customers', [ImportExportController::class, 'exportCustomers'])->middleware('permission:customers-export')->name('export.customers');
-    Route::get('/export/transactions', [ImportExportController::class, 'exportTransactions'])->middleware('permission:transactions-access')->name('export.transactions');
+    Route::get('/export/transactions', [ImportExportController::class, 'exportTransactions'])->middleware('permission:transactions-access|transactions-view')->name('export.transactions');
     Route::post('/import/products', [ImportExportController::class, 'importProducts'])->middleware('permission:products-import')->name('import.products');
     Route::post('/import/customers', [ImportExportController::class, 'importCustomers'])->middleware('permission:customers-import')->name('import.customers');
     Route::get('/import/template/{type}', [ImportExportController::class, 'downloadTemplate'])->name('import.template');
@@ -179,7 +179,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::post('cashier-shifts', [CashierShiftController::class, 'store'])->middleware('permission:cashier-shifts-open')->name('cashier-shifts.store');
     Route::get('cashier-shifts/{cashierShift}', [CashierShiftController::class, 'show'])->middleware('permission:cashier-shifts-access')->name('cashier-shifts.show');
     Route::post('cashier-shifts/{cashierShift}/close', [CashierShiftController::class, 'close'])->middleware('permission:cashier-shifts-close')->name('cashier-shifts.close');
-    Route::post('cashier-shifts/{cashierShift}/cash-movements', [CashierShiftController::class, 'storeCashMovement'])->middleware('permission:cashier-shifts-access')->name('cashier-shifts.cash-movements.store');
+    Route::post('cashier-shifts/{cashierShift}/cash-movements', [CashierShiftController::class, 'storeCashMovement'])->middleware('permission:cashier-shifts-close|cashier-shifts-force-close')->name('cashier-shifts.cash-movements.store');
     Route::get('cashier-shifts/{cashierShift}/report/{type}', [CashierShiftController::class, 'printReport'])->middleware('permission:cashier-shifts-access')->name('cashier-shifts.report');
     Route::resource('customers', CustomerController::class)
         ->middlewareFor(['index', 'show'], 'permission:customers-access')
@@ -272,12 +272,12 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         Route::get('accounts', [AccountingController::class, 'accounts'])->middleware('permission:accounting-access')->name('accounts');
         Route::post('accounts', [AccountingController::class, 'storeAccount'])->middleware('permission:accounting-manage')->name('accounts.store');
         Route::put('accounts/{account}', [AccountingController::class, 'updateAccount'])->middleware('permission:accounting-manage')->name('accounts.update');
-        Route::get('kantin', [AccountingController::class, 'kantin'])->middleware('permission:accounting-access')->name('kantin');
-        Route::get('kantin/sales', [KantinInvoiceController::class, 'sales'])->middleware('permission:accounting-access')->name('kantin.sales');
-        Route::post('kantin/invoices', [KantinInvoiceController::class, 'store'])->middleware('permission:accounting-create')->name('kantin.invoices.store');
-        Route::get('kantin/invoices/{invoice}/print', [KantinInvoiceController::class, 'print'])->middleware('permission:accounting-access')->name('kantin.invoices.print');
+        Route::get('kantin', [AccountingController::class, 'kantin'])->middleware('permission:accounting-access|kantin-manage')->name('kantin');
+        Route::get('kantin/sales', [KantinInvoiceController::class, 'sales'])->middleware('permission:accounting-access|kantin-manage')->name('kantin.sales');
+        Route::post('kantin/invoices', [KantinInvoiceController::class, 'store'])->middleware('permission:accounting-create|kantin-manage')->name('kantin.invoices.store');
+        Route::get('kantin/invoices/{invoice}/print', [KantinInvoiceController::class, 'print'])->middleware('permission:accounting-access|kantin-manage')->name('kantin.invoices.print');
         Route::post('kantin/invoices/{invoice}/pay', [KantinInvoiceController::class, 'pay'])->middleware('permission:accounting-create')->name('kantin.invoices.pay');
-        Route::delete('kantin/invoices/{invoice}', [KantinInvoiceController::class, 'destroy'])->middleware('permission:accounting-create')->name('kantin.invoices.destroy');
+        Route::delete('kantin/invoices/{invoice}', [KantinInvoiceController::class, 'destroy'])->middleware('permission:accounting-create|kantin-manage')->name('kantin.invoices.destroy');
         Route::put('settings', [AccountingController::class, 'updateSettings'])->middleware('permission:accounting-manage')->name('settings');
         Route::get('opening', [AccountingController::class, 'opening'])->middleware('permission:accounting-access')->name('opening');
         Route::post('opening', [AccountingController::class, 'storeOpening'])->middleware('permission:accounting-manage')->name('opening.store');
@@ -347,7 +347,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         ->name('crm-reminders.index');
 
     // route customer history
-    Route::get('/customers/{customer}/history', [CustomerController::class, 'getHistory'])->middleware('permission:transactions-access')->name('customers.history');
+    Route::get('/customers/{customer}/history', [CustomerController::class, 'getHistory'])->middleware('permission:transactions-access|transactions-view')->name('customers.history');
     Route::put('/customers/{customer}/segments', [CustomerController::class, 'syncSegments'])->middleware('permission:customers-edit')->name('customers.segments.sync');
     Route::match(['post', 'put'], '/customers/{customer}/upgrade-member', [CustomerController::class, 'upgradeToMember'])
         ->middleware('permission:customers-edit')
@@ -382,8 +382,8 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::post('/transactions/store', [TransactionController::class, 'store'])->middleware(['permission:transactions-access', 'active_shift'])->name('transactions.store');
     Route::get('/transactions/{invoice}/status', [TransactionController::class, 'status'])->middleware('permission:transactions-access')->name('transactions.status');
     Route::get('/transactions/{invoice}/qr', [TransactionController::class, 'qrisImage'])->middleware('permission:transactions-access')->name('transactions.qr');
-    Route::get('/transactions/{invoice}/print', [TransactionController::class, 'print'])->middleware('permission:transactions-access')->name('transactions.print');
-    Route::get('/transactions/history', [TransactionController::class, 'history'])->middleware('permission:transactions-access')->name('transactions.history');
+    Route::get('/transactions/{invoice}/print', [TransactionController::class, 'print'])->middleware('permission:transactions-access|transactions-view')->name('transactions.print');
+    Route::get('/transactions/history', [TransactionController::class, 'history'])->middleware('permission:transactions-access|transactions-view')->name('transactions.history');
     Route::post('/transactions/{transaction}/share-campaign', [CrmCampaignController::class, 'shareTransaction'])->middleware('permission:crm-campaigns-create')->name('transactions.share-campaign');
     Route::get('/transactions/history/{transaction}/sales-return/create', [SalesReturnController::class, 'create'])->middleware('permission:sales-returns-create')->name('sales-returns.create');
     Route::post('/transactions/history/{transaction}/sales-return', [SalesReturnController::class, 'store'])->middleware('permission:sales-returns-create')->name('sales-returns.store');
@@ -427,68 +427,68 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::get('/receivables/aging', [ReceivableController::class, 'aging'])->middleware('permission:receivables-access')->name('receivables.aging');
     Route::get('/receivables/customer-statement', [ReceivableController::class, 'customerStatement'])->middleware('permission:receivables-access')->name('receivables.customer-statement');
     Route::get('/receivables/{receivable}', [ReceivableController::class, 'show'])->middleware('permission:receivables-access')->name('receivables.show');
-    Route::patch('/receivables/{receivable}/collection-notes', [ReceivableController::class, 'updateCollectionNotes'])->middleware('permission:receivables-access')->name('receivables.collection-notes');
+    Route::patch('/receivables/{receivable}/collection-notes', [ReceivableController::class, 'updateCollectionNotes'])->middleware('permission:receivables-pay')->name('receivables.collection-notes');
     Route::post('/receivables/{receivable}/pay', [ReceivableController::class, 'pay'])->middleware('permission:receivables-pay')->name('receivables.pay');
     Route::post('/receivables/{receivable}/share-campaign', [CrmCampaignController::class, 'shareReceivable'])->middleware('permission:crm-campaigns-create')->name('receivables.share-campaign');
     // kedaluwarsa barang
     Route::prefix('product-expiry')->name('product-expiry.')->group(function () {
-        Route::get('/', [ProductExpiryController::class, 'index'])->middleware('permission:products-access')->name('index');
-        Route::post('/', [ProductExpiryController::class, 'store'])->middleware('permission:products-edit')->name('store');
-        Route::post('exempt', [ProductExpiryController::class, 'exempt'])->middleware('permission:products-edit')->name('exempt');
-        Route::put('{batch}', [ProductExpiryController::class, 'update'])->middleware('permission:products-edit')->name('update');
-        Route::delete('{batch}', [ProductExpiryController::class, 'destroy'])->middleware('permission:products-edit')->name('destroy');
+        Route::get('/', [ProductExpiryController::class, 'index'])->middleware('permission:products-access|product-expiry-edit')->name('index');
+        Route::post('/', [ProductExpiryController::class, 'store'])->middleware('permission:products-edit|product-expiry-edit')->name('store');
+        Route::post('exempt', [ProductExpiryController::class, 'exempt'])->middleware('permission:products-edit|product-expiry-edit')->name('exempt');
+        Route::put('{batch}', [ProductExpiryController::class, 'update'])->middleware('permission:products-edit|product-expiry-edit')->name('update');
+        Route::delete('{batch}', [ProductExpiryController::class, 'destroy'])->middleware('permission:products-edit|product-expiry-edit')->name('destroy');
         Route::post('{batch}/dispose', [ProductExpiryController::class, 'dispose'])->middleware('permission:stock-opnames-finalize')->name('dispose');
     });
     // konsinyasi (barang titipan)
     Route::prefix('consignments')->name('consignments.')->group(function () {
-        Route::get('/', [ConsignmentController::class, 'index'])->middleware('permission:products-access')->name('index');
+        Route::get('/', [ConsignmentController::class, 'index'])->middleware('permission:products-access|consignments-move|consignments-pay')->name('index');
         Route::post('/', [ConsignmentController::class, 'store'])->middleware('permission:products-edit')->name('store');
-        Route::get('next-number', [ConsignmentController::class, 'nextNumber'])->middleware('permission:products-access')->name('next-number');
-        Route::get('payments/{payment}/print', [ConsignmentController::class, 'printPayment'])->middleware('permission:products-access')->name('payments.print');
-        Route::post('payments/{payment}/pay', [ConsignmentController::class, 'payPayment'])->middleware('permission:payables-pay')->name('payments.pay');
-        Route::delete('payments/{payment}', [ConsignmentController::class, 'destroyPayment'])->middleware('permission:products-edit')->name('payments.destroy');
-        Route::get('{consignor}', [ConsignmentController::class, 'show'])->middleware('permission:products-access')->name('show');
+        Route::get('next-number', [ConsignmentController::class, 'nextNumber'])->middleware('permission:products-access|consignments-move|consignments-pay|accounting-access|kantin-manage')->name('next-number');
+        Route::get('payments/{payment}/print', [ConsignmentController::class, 'printPayment'])->middleware('permission:products-access|consignments-move|consignments-pay')->name('payments.print');
+        Route::post('payments/{payment}/pay', [ConsignmentController::class, 'payPayment'])->middleware('permission:consignments-pay')->name('payments.pay');
+        Route::delete('payments/{payment}', [ConsignmentController::class, 'destroyPayment'])->middleware('permission:products-edit|consignments-pay')->name('payments.destroy');
+        Route::get('{consignor}', [ConsignmentController::class, 'show'])->middleware('permission:products-access|consignments-move|consignments-pay')->name('show');
         Route::put('{consignor}', [ConsignmentController::class, 'update'])->middleware('permission:products-edit')->name('update');
         Route::post('{consignor}/products', [ConsignmentController::class, 'storeProduct'])->middleware('permission:products-edit')->name('products.store');
         Route::post('{consignor}/products/attach', [ConsignmentController::class, 'attachProduct'])->middleware('permission:products-edit')->name('products.attach');
         Route::put('{consignor}/products/{product}', [ConsignmentController::class, 'updatePrice'])->middleware('permission:products-edit')->name('products.price');
-        Route::post('{consignor}/moves', [ConsignmentController::class, 'move'])->middleware('permission:products-edit')->name('moves.store');
-        Route::post('{consignor}/payments', [ConsignmentController::class, 'storePayment'])->middleware('permission:products-edit')->name('payments.store');
+        Route::post('{consignor}/moves', [ConsignmentController::class, 'move'])->middleware('permission:products-edit|consignments-move')->name('moves.store');
+        Route::post('{consignor}/payments', [ConsignmentController::class, 'storePayment'])->middleware('permission:products-edit|consignments-pay')->name('payments.store');
     });
 
     // suppliers & payables
-    Route::get('/suppliers', [SupplierController::class, 'index'])->middleware('permission:suppliers-access')->name('suppliers.index');
+    Route::get('/suppliers', [SupplierController::class, 'index'])->middleware('permission:suppliers-access|suppliers-view')->name('suppliers.index');
     Route::post('/suppliers', [SupplierController::class, 'store'])->middleware('permission:suppliers-access')->name('suppliers.store');
     Route::put('/suppliers/{supplier}', [SupplierController::class, 'update'])->middleware('permission:suppliers-access')->name('suppliers.update');
     Route::delete('/suppliers/{supplier}', [SupplierController::class, 'destroy'])->middleware('permission:suppliers-access')->name('suppliers.destroy');
-    Route::get('/payables', [PayableController::class, 'index'])->middleware('permission:payables-access')->name('payables.index');
+    Route::get('/payables', [PayableController::class, 'index'])->middleware('permission:payables-access|payables-view')->name('payables.index');
     Route::post('/payables', [PayableController::class, 'store'])->middleware('permission:payables-access')->name('payables.store');
-    Route::get('/payables/supplier-statement', [PayableController::class, 'supplierStatement'])->middleware('permission:payables-access')->name('payables.supplier-statement');
-    Route::get('/payables/{payable}', [PayableController::class, 'show'])->middleware('permission:payables-access')->name('payables.show');
+    Route::get('/payables/supplier-statement', [PayableController::class, 'supplierStatement'])->middleware('permission:payables-access|payables-view')->name('payables.supplier-statement');
+    Route::get('/payables/{payable}', [PayableController::class, 'show'])->middleware('permission:payables-access|payables-view')->name('payables.show');
     Route::post('/payables/{payable}/pay', [PayableController::class, 'pay'])->middleware('permission:payables-pay')->name('payables.pay');
 
     // pdf documents
-    Route::get('/documents/transactions/{invoice}/pdf/invoice', [DocumentController::class, 'invoice'])->middleware('permission:transactions-access')->name('pdf.transactions.invoice');
-    Route::get('/documents/transactions/{invoice}/pdf/receipt/{size?}', [DocumentController::class, 'receipt'])->middleware('permission:transactions-access')->name('pdf.transactions.receipt');
-    Route::get('/documents/transactions/{invoice}/print/thermal', [DocumentController::class, 'thermalPrint'])->middleware('permission:transactions-access')->name('pdf.transactions.thermal');
-    Route::get('/documents/transactions/{invoice}/pdf/shipping', [DocumentController::class, 'shipping'])->middleware('permission:transactions-access')->name('pdf.transactions.shipping');
+    Route::get('/documents/transactions/{invoice}/pdf/invoice', [DocumentController::class, 'invoice'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.invoice');
+    Route::get('/documents/transactions/{invoice}/pdf/receipt/{size?}', [DocumentController::class, 'receipt'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.receipt');
+    Route::get('/documents/transactions/{invoice}/print/thermal', [DocumentController::class, 'thermalPrint'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.thermal');
+    Route::get('/documents/transactions/{invoice}/pdf/shipping', [DocumentController::class, 'shipping'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.shipping');
     Route::get('/documents/receivables/{receivable}/pdf', [DocumentController::class, 'receivable'])->middleware('permission:receivables-access')->name('pdf.receivables.show');
-    Route::get('/documents/payables/{payable}/pdf', [DocumentController::class, 'payable'])->middleware('permission:payables-access')->name('pdf.payables.show');
+    Route::get('/documents/payables/{payable}/pdf', [DocumentController::class, 'payable'])->middleware('permission:payables-access|payables-view')->name('pdf.payables.show');
 
     Route::get('/settings/payments', [PaymentSettingController::class, 'edit'])->middleware('permission:payment-settings-access')->name('settings.payments.edit');
     Route::put('/settings/payments', [PaymentSettingController::class, 'update'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.payments.update');
 
     // settings target penjualan
-    Route::get('/settings/target', [SettingController::class, 'target'])->middleware('permission:dashboard-access')->name('settings.target');
-    Route::post('/settings/target', [SettingController::class, 'updateTarget'])->middleware('permission:dashboard-access')->name('settings.target.update');
+    Route::get('/settings/target', [SettingController::class, 'target'])->middleware('permission:settings-manage')->name('settings.target');
+    Route::post('/settings/target', [SettingController::class, 'updateTarget'])->middleware('permission:settings-manage')->name('settings.target.update');
     Route::get('/settings/menus', [MenuSettingController::class, 'edit'])->middleware('permission:menu-settings')->name('settings.menus');
     Route::put('/settings/menus', [MenuSettingController::class, 'update'])->middleware('permission:menu-settings')->name('settings.menus.update');
-    Route::get('/settings/store', [SettingController::class, 'storeProfile'])->middleware('permission:dashboard-access')->name('settings.store');
-    Route::post('/settings/store', [SettingController::class, 'updateStoreProfile'])->middleware('permission:dashboard-access')->name('settings.store.update');
-    Route::get('/settings/printer', [SettingController::class, 'printer'])->middleware('permission:dashboard-access')->name('settings.printer');
-    Route::post('/settings/printer', [SettingController::class, 'updatePrinter'])->middleware('permission:dashboard-access')->name('settings.printer.update');
-    Route::get('/settings/loyalty', [SettingController::class, 'loyalty'])->middleware('permission:dashboard-access')->name('settings.loyalty');
-    Route::post('/settings/loyalty', [SettingController::class, 'updateLoyalty'])->middleware('permission:dashboard-access')->name('settings.loyalty.update');
+    Route::get('/settings/store', [SettingController::class, 'storeProfile'])->middleware('permission:settings-manage')->name('settings.store');
+    Route::post('/settings/store', [SettingController::class, 'updateStoreProfile'])->middleware('permission:settings-manage')->name('settings.store.update');
+    Route::get('/settings/printer', [SettingController::class, 'printer'])->middleware('permission:transactions-access|settings-manage')->name('settings.printer');
+    Route::post('/settings/printer', [SettingController::class, 'updatePrinter'])->middleware('permission:transactions-access|settings-manage')->name('settings.printer.update');
+    Route::get('/settings/loyalty', [SettingController::class, 'loyalty'])->middleware('permission:settings-manage')->name('settings.loyalty');
+    Route::post('/settings/loyalty', [SettingController::class, 'updateLoyalty'])->middleware('permission:settings-manage')->name('settings.loyalty.update');
 
     // settings whatsapp
     Route::get('/settings/whatsapp', [SettingController::class, 'whatsapp'])->middleware('permission:whatsapp-settings-access')->name('settings.whatsapp');

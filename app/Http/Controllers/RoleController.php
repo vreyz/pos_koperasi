@@ -84,7 +84,8 @@ class RoleController extends Controller
         ];
 
         // update role data
-        $role->update(['name' => $request->name]);
+        // nama 'cashier' dipakai kode (pendaftaran pengguna), jadi tidak ikut diganti
+        $role->update(['name' => $role->name === 'cashier' ? 'cashier' : $request->name]);
 
         // sync role permissions
         $role->syncPermissions($request->selectedPermission);

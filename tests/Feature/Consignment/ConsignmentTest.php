@@ -30,7 +30,7 @@ class ConsignmentTest extends TestCase
     {
         parent::setUp();
         Setting::set(AutoJournalService::FROM_KEY, '2026-01-01');
-        foreach (['products-access', 'products-edit', 'payables-pay'] as $p) {
+        foreach (['products-access', 'products-edit', 'consignments-pay'] as $p) {
             Permission::findOrCreate($p, 'web');
         }
         $this->travelTo('2026-12-31 12:00:00');
@@ -39,7 +39,7 @@ class ConsignmentTest extends TestCase
     private function user(): User
     {
         $user = User::factory()->create();
-        $user->givePermissionTo(['products-access', 'products-edit', 'payables-pay', 'accounting-access', 'accounting-create']);
+        $user->givePermissionTo(['products-access', 'products-edit', 'consignments-pay', 'accounting-access', 'accounting-create']);
 
         return $user;
     }

@@ -126,13 +126,13 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                 <span className="w-2 h-2 rounded-full bg-primary-500"></span>
                             )}
                         </button>
-                        <Link
+                        {can("transactions-access") && <Link
                             href={route("transactions.index")}
                             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-500 hover:bg-primary-600 text-white text-sm font-medium transition-colors shadow-lg shadow-primary-500/30"
                         >
                             <IconReceipt size={18} />
                             <span>Transaksi Baru</span>
-                        </Link>
+                        </Link>}
                     </div>
                 </div>
 

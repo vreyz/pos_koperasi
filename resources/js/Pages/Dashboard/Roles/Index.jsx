@@ -1,4 +1,5 @@
 import React from "react";
+import { roleLabel } from "@/Utils/roles";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { Head, useForm, usePage } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
@@ -30,7 +31,7 @@ function RoleCard({ role, onEdit, onDelete, canUpdate, canDelete }) {
                     </div>
                     <div>
                         <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200 capitalize">
-                            {role.name}
+                            {roleLabel(role.name)}
                         </h3>
                         <p className="text-sm text-slate-500 dark:text-slate-400">
                             {role.permissions.length} hak akses
@@ -229,7 +230,8 @@ export default function Index() {
                             label={"Nama group"}
                             type={"text"}
                             placeholder={"Masukan nama group"}
-                            value={data.name}
+                            value={roleLabel(data.name)}
+                            disabled={data.isUpdate && data.name === "cashier"}
                             onChange={(e) => setData("name", e.target.value)}
                             errors={errors.name}
                         />

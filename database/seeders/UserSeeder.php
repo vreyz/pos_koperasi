@@ -52,7 +52,7 @@ class UserSeeder extends Seeder
             ]
         );
 
-        $managerRole = Role::where('name', 'manager')->first();
+        $managerRole = Role::where('name', 'Kepala Unit Usaha')->first();
         $manager->markEmailAsVerified();
 
         $managerOutlets = $outlets->whereIn('code', ['MAL', 'TKB'])->values();

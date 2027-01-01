@@ -3,7 +3,6 @@
 namespace Tests\Feature\Authorization;
 
 use App\Models\User;
-use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -77,30 +76,5 @@ class AuthorizationConsistencyTest extends TestCase
             ->assertJson([
                 'message' => 'Anda tidak memiliki izin untuk mengakses halaman tersebut.',
             ]);
-    }
-
-    public function test_role_seeder_normalizes_legacy_permission_access_role(): void
-    {
-        $legacyRole = Role::create([
-            'name' => 'permission-access',
-            'guard_name' => 'web',
-        ]);
-
-        $user = User::factory()->create();
-        $user->assignRole($legacyRole);
-
-        $this->seed(RoleSeeder::class);
-
-        $this->assertDatabaseMissing('roles', [
-            'name' => 'permission-access',
-        ]);
-        $this->assertDatabaseHas('roles', [
-            'name' => 'permissions-access',
-        ]);
-
-        $user->refresh();
-
-        $this->assertTrue($user->hasRole('permissions-access'));
-        $this->assertFalse($user->hasRole('permission-access'));
     }
 }

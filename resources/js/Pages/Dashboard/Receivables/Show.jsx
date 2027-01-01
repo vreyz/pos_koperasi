@@ -287,7 +287,7 @@ export default function ReceivableShow({ receivable, bankAccounts = [] }) {
                             )}
                         </div>
 
-                        <form onSubmit={submitCollectionNotes} className="mt-4 space-y-3">
+                        {canPayReceivable && <form onSubmit={submitCollectionNotes} className="mt-4 space-y-3">
                             <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                                 Catatan Penagihan
                             </label>
@@ -315,7 +315,7 @@ export default function ReceivableShow({ receivable, bankAccounts = [] }) {
                             >
                                 {collectionNotesForm.processing ? "Menyimpan..." : "Simpan Catatan"}
                             </button>
-                        </form>
+                        </form>}
 
                         {showForm && canPayReceivable && (
                             <form onSubmit={submitPayment} className="mt-4 space-y-3">

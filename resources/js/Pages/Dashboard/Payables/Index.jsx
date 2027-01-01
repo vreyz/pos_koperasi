@@ -9,6 +9,7 @@ import {
     IconPlus,
 } from "@tabler/icons-react";
 import toast from "react-hot-toast";
+import { useAuthorization } from "@/Utils/authorization";
 
 const formatCurrency = (value = 0) =>
     new Intl.NumberFormat("id-ID", {
@@ -32,6 +33,7 @@ export default function PayablesIndex({ payables, filters = {}, suppliers = [] }
     const { flash } = usePage().props;
     const [search, setSearch] = useState(filters.invoice || "");
     const [status, setStatus] = useState(filters.status || "");
+    const { can } = useAuthorization();
     const [supplierId, setSupplierId] = useState(filters.supplier || "");
     const { data, setData, post, processing, reset, errors } = useForm({
         supplier_id: "",
@@ -95,7 +97,7 @@ export default function PayablesIndex({ payables, filters = {}, suppliers = [] }
                 </div>
 
                 {/* Create form */}
-                <form
+                {can("payables-access") && <form
                     onSubmit={submitCreate}
                     className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-5 gap-3"
                 >
@@ -174,7 +176,7 @@ export default function PayablesIndex({ payables, filters = {}, suppliers = [] }
                             placeholder="Catatan tambahan (opsional)"
                         />
                     </div>
-                </form>
+                </form>}
 
                 {/* Filters */}
                 <form

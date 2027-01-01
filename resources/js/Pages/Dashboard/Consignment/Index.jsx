@@ -2,12 +2,14 @@ import React, { useMemo } from "react";
 import { Head, Link, useForm } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconBuildingWarehouse } from "@tabler/icons-react";
+import { useAuthorization } from "@/Utils/authorization";
 import { Badge, Field, PageHeader, Panel, Stat, btn, inputClass, rupiah, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
 import { SearchSelect, employeeOptions } from "@/Components/Cooperative/inputs";
 
 /** Daftar penitip barang konsinyasi + ringkasan stok titipan & hutang ke penitip. */
 export default function Index({ consignors, employees, numberCode }) {
     useFlashToasts();
+    const { can } = useAuthorization();
     const people = useMemo(() => employeeOptions(employees), [employees]);
     const form = useForm({ name: "", customer_id: "", phone: "", bank_name: "", bank_account: "", account_holder: "", notes: "", is_active: true });
     const pickEmployee = (id) => {
@@ -61,7 +63,7 @@ export default function Index({ consignors, employees, numberCode }) {
                         </table>
                     </div>
                 </Panel>
-                <Panel title="Tambah penitip">
+                {can("products-edit") && <Panel title="Tambah penitip">
                     <form className="space-y-3 p-3" onSubmit={(e) => { e.preventDefault(); form.post(route("consignments.store")); }}>
                         <Field label="Pegawai (bila penitip pegawai)">
                             <SearchSelect options={people} value={form.data.customer_id} onChange={pickEmployee} placeholder="Cari pegawai…" clearable />
@@ -78,7 +80,7 @@ export default function Index({ consignors, employees, numberCode }) {
                         <button type="submit" className={btn.primary} disabled={form.processing}>Simpan penitip</button>
                         <p className="text-xs text-slate-500">Nomor Instruksi Pembayaran: urut per tahun, mis. 30/{numberCode}/XI/26.</p>
                     </form>
-                </Panel>
+                </Panel>}
             </div>
         </>
     );

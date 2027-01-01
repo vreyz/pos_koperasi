@@ -130,7 +130,7 @@ class CashMovementTest extends TestCase
     public function test_other_cashier_cannot_record_movement_on_foreign_shift(): void
     {
         $other = User::factory()->create();
-        $other->givePermissionTo(['cashier-shifts-access']);
+        $other->givePermissionTo(['cashier-shifts-access', 'cashier-shifts-close']);
         $other->markEmailAsVerified();
 
         $this->actingAs($other)

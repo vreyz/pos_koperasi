@@ -1,5 +1,6 @@
 import React from "react";
 import { Head, usePage, useForm, Link } from "@inertiajs/react";
+import { roleLabel } from "@/Utils/roles";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import {
     IconUserEdit,
@@ -201,7 +202,7 @@ export default function Edit() {
                                         )}
                                     />
                                     <span className="text-sm font-medium text-slate-700 dark:text-slate-300 capitalize">
-                                        {role.name}
+                                        {roleLabel(role.name)}
                                     </span>
                                 </label>
                             ))}

@@ -132,7 +132,7 @@ class HandleInertiaRequests extends Middleware
                 ->whereDate('expired_at', '<=', today()->addDays(30))
                 ->orderBy('expired_at')
                 ->get();
-            $expiryAlert = $this->expiryAlert($expiringBatches, $request->user()->can('products-access'));
+            $expiryAlert = $this->expiryAlert($expiringBatches, $request->user()->canAny(['products-access', 'product-expiry-edit']));
             $expiringBatchNotifications = $expiringBatches->take(10)
                 ->map(function ($batch) use ($request) {
                     return [
@@ -141,7 +141,7 @@ class HandleInertiaRequests extends Middleware
                         'batch_number' => $batch->batch_number,
                         'expired' => $batch->expired_at->lt(today()),
                         'date' => $batch->expired_at->format('d/m/Y'),
-                        'href' => $request->user()->can('products-access') ? route('product-expiry.index', ['product' => $batch->product_id]) : null,
+                        'href' => $request->user()->canAny(['products-access', 'product-expiry-edit']) ? route('product-expiry.index', ['product' => $batch->product_id]) : null,
                         'stock' => (int) $batch->stock,
                         'time' => optional($batch->expired_at)->diffForHumans(),
                     ];
