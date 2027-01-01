@@ -9,12 +9,10 @@ export default function LinkItem({
     title,
     sidebarOpen,
     badge = 0,
+    active: isActive = false,
     ...props
 }) {
-    const { url } = usePage();
     const { auth } = usePage().props;
-
-    const isActive = url.startsWith(href);
     const canAccess = isSuperAdmin(auth) || access === true;
 
     if (!canAccess) return null;
@@ -34,6 +32,7 @@ export default function LinkItem({
         return (
             <Link
                 href={href}
+                aria-current={isActive ? "page" : undefined}
                 className={`${baseClasses} ${activeClasses} px-4 py-2 text-sm font-medium`}
                 {...props}
             >

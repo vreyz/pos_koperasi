@@ -10,36 +10,19 @@ import {
 import AuthDropdown from "@/Components/Dashboard/AuthDropdown";
 import LanguageSwitcher from "@/Components/Dashboard/LanguageSwitcher";
 import OutletSwitcher from "@/Components/Dashboard/OutletSwitcher";
-import Menu from "@/Utils/Menu";
+import Menu, { findActiveItem } from "@/Utils/Menu";
 import Notification from "@/Components/Dashboard/Notification";
 import { useTour } from "@/Hooks/useTour";
 import i18n from "@/i18n";
 
 export default function Navbar({ toggleSidebar, themeSwitcher, darkMode }) {
-    const { auth, storeProfile } = usePage().props;
+    const { url, props } = usePage();
+    const { auth, storeProfile } = props;
     const { start: startTour, isActive: tourActive } = useTour("dashboard");
-    const menuNavigation = Menu();
+    const currentTitle = findActiveItem(Menu(), url)?.title || "Dashboard";
 
     const storeName = storeProfile?.name || "KASIR";
     const storeInitial = storeName?.charAt(0)?.toUpperCase() || "K";
-
-    // Get current page title
-    const links = menuNavigation.flatMap((item) => item.details);
-    const sublinks = links
-        .filter((item) => item.hasOwnProperty("subdetails"))
-        .flatMap((item) => item.subdetails);
-
-    const getCurrentTitle = () => {
-        for (const link of links) {
-            if (link.hasOwnProperty("subdetails")) {
-                const activeSublink = sublinks.find((s) => s.active);
-                if (activeSublink) return activeSublink.title;
-            } else if (link.active) {
-                return link.title;
-            }
-        }
-        return "Dashboard";
-    };
 
     const [isMobile, setIsMobile] = useState(false);
 
@@ -82,7 +65,7 @@ export default function Navbar({ toggleSidebar, themeSwitcher, darkMode }) {
                 <div className="hidden md:flex items-center">
                     <div className="w-px h-6 bg-slate-200 dark:bg-slate-700 mr-4" />
                     <h1 className="text-base font-semibold text-slate-800 dark:text-slate-200">
-                        {getCurrentTitle()}
+                        {currentTitle}
                     </h1>
                 </div>
             </div>

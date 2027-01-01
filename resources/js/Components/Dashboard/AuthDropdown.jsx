@@ -1,18 +1,13 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Menu, Transition } from "@headlessui/react";
-import { usePage, router } from "@inertiajs/react";
+import { router } from "@inertiajs/react";
 import { IconLogout, IconRotate } from "@tabler/icons-react";
 import { useForm } from "@inertiajs/react";
 import axios from "axios";
-import MenuLink from "@/Utils/Menu";
-import LinkItem from "./LinkItem";
-import LinkItemDropdown from "./LinkItemDropdown";
 import i18n from "@/i18n";
 export default function AuthDropdown({ auth, isMobile }) {
     // define usefrom
     const { post } = useForm();
-    // define url from usepage
-    const { url } = usePage();
 
     // define state isToggle
     const [isToggle, setIsToggle] = useState(false);
@@ -30,9 +25,6 @@ export default function AuthDropdown({ auth, isMobile }) {
             setIsToggle(false);
         }
     };
-
-    // get menu from utils
-    const menuNavigation = MenuLink();
 
     // define useEffect
     useEffect(() => {

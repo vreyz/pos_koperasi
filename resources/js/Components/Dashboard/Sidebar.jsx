@@ -1,13 +1,23 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { usePage } from "@inertiajs/react";
-import { IconLayoutGrid } from "@tabler/icons-react";
+import { IconChevronDown } from "@tabler/icons-react";
 import LinkItem from "@/Components/Dashboard/LinkItem";
-import LinkItemDropdown from "@/Components/Dashboard/LinkItemDropdown";
-import Menu from "@/Utils/Menu";
+import Menu, { findActiveItem } from "@/Utils/Menu";
 
 export default function Sidebar({ sidebarOpen }) {
-    const { auth, storeProfile, appVersion } = usePage().props;
-    const menuNavigation = Menu();
+    const { url, props } = usePage();
+    const { auth, storeProfile, appVersion } = props;
+    const sections = Menu()
+        .map((s) => ({ ...s, details: s.details.filter((d) => d.permissions) }))
+        .filter((s) => s.details.length > 0);
+    const active = findActiveItem(sections, url);
+
+    // Satu kelompok terbuka sekaligus; yang memuat halaman saat ini terbuka sendiri.
+    const activeSection = sections.find((s) => s.icon && s.details.includes(active))?.title;
+    const [openSection, setOpenSection] = useState(activeSection);
+    useEffect(() => {
+        if (activeSection) setOpenSection(activeSection);
+    }, [activeSection, url]);
 
     const storeName = storeProfile?.name || "KASIR";
     const storeLogo = storeProfile?.logo || null;
@@ -72,60 +82,44 @@ export default function Sidebar({ sidebarOpen }) {
 
             {/* Navigation */}
             <nav className="dashboard-scrollbar min-h-0 flex-1 overflow-y-auto py-2">
-                {menuNavigation.map((section, index) => {
-                    const hasPermission = section.details.some(
-                        (detail) => detail.permissions === true
-                    );
-                    if (!hasPermission) return null;
-
+                {sections.map((section) => {
+                    const open = !section.icon || openSection === section.title;
+                    const current = section.details.includes(active);
                     return (
-                        <div key={index} className="mb-1">
-                            {/* Section Title */}
-                            {sidebarOpen && (
-                                <div className="px-4 pt-2 pb-1">
-                                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent-500/90">
-                                        {section.title}
-                                    </span>
-                                </div>
+                        <div key={section.title} className={section.icon ? "" : "mb-1 border-b border-white/10 pb-1"}>
+                            {section.icon && (
+                                <button
+                                    type="button"
+                                    onClick={() => setOpenSection(open ? null : section.title)}
+                                    aria-expanded={open}
+                                    title={section.title}
+                                    className={`flex w-full items-center gap-3 py-2.5 text-sm font-semibold transition-colors hover:bg-white/5 hover:text-white ${sidebarOpen ? "px-4" : "justify-center"} ${current || open ? "text-white" : "text-slate-300"}`}
+                                >
+                                    <span className={current || open ? "text-accent-400" : "text-slate-400"}>{section.icon}</span>
+                                    {sidebarOpen && (
+                                        <>
+                                            <span className="truncate">{section.title}</span>
+                                            <IconChevronDown size={16} className={`ml-auto shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+                                        </>
+                                    )}
+                                </button>
                             )}
-
-                            {/* Menu Items */}
-                            <div
-                                className={
-                                    sidebarOpen
-                                        ? ""
-                                        : "flex flex-col items-center"
-                                }
-                            >
-                                {section.details.map((detail, idx) => {
-                                    if (!detail.permissions) return null;
-
-                                    if (detail.hasOwnProperty("subdetails")) {
-                                        return (
-                                            <LinkItemDropdown
-                                                key={idx}
-                                                title={detail.title}
-                                                icon={detail.icon}
-                                                data={detail.subdetails}
-                                                access={detail.permissions}
-                                                sidebarOpen={sidebarOpen}
-                                            />
-                                        );
-                                    }
-
-                                    return (
+                            {open && (
+                                <div className={section.icon ? `bg-black/20 py-1 ${sidebarOpen ? "pl-3" : ""}` : ""}>
+                                    {section.details.map((detail) => (
                                         <LinkItem
-                                            key={idx}
+                                            key={detail.href}
                                             title={detail.title}
                                             icon={detail.icon}
                                             href={detail.href}
                                             badge={detail.badge}
+                                            active={detail === active}
                                             access={detail.permissions}
                                             sidebarOpen={sidebarOpen}
                                         />
-                                    );
-                                })}
-                            </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     );
                 })}

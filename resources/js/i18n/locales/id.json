@@ -246,19 +246,14 @@
     },
     "sidebar": {
         "sections": {
-            "overview": "Ringkasan",
-            "masterData": "Data Master",
-            "sales": "Penjualan",
-            "approval": "Persetujuan",
-            "inventory": "Inventori",
-            "procurement": "Pengadaan",
-            "crmPricing": "CRM & Harga",
-            "reports": "Laporan",
-            "dineIn": "Kantin",
-            "operations": "Operasional",
-            "userManagement": "Manajemen User",
-            "settings": "Pengaturan",
-            "cooperative": "Koperasi"
+            "home": "Beranda",
+            "shop": "Toko & Kantin",
+            "stock": "Barang & Stok",
+            "purchasing": "Belanja & Titipan",
+            "cooperative": "Anggota & Pembiayaan",
+            "accounting": "Akuntansi & Laporan",
+            "promo": "Promo & Pesan Pelanggan",
+            "settings": "Pengaturan"
         },
         "items": {
             "dashboard": "Dashboard",

@@ -15,9 +15,8 @@ export default function Menus() {
     const [saving, setSaving] = useState(false);
 
     const toggle = (path) => setHidden((h) => (h.includes(path) ? h.filter((p) => p !== path) : [...h, path]));
-    const items = (detail) => (detail.subdetails ? detail.subdetails : [detail]);
     const setSection = (section, show) => {
-        const paths = section.details.flatMap(items).map((d) => menuPath(d.href)).filter((p) => !LOCKED.includes(p));
+        const paths = section.details.map((d) => menuPath(d.href)).filter((p) => !LOCKED.includes(p));
         setHidden((h) => (show ? h.filter((p) => !paths.includes(p)) : [...new Set([...h, ...paths])]));
     };
 
@@ -48,7 +47,7 @@ export default function Menus() {
                         }
                     >
                         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {section.details.flatMap(items).map((d) => {
+                            {section.details.map((d) => {
                                 const path = menuPath(d.href);
                                 const locked = LOCKED.includes(path);
                                 return (

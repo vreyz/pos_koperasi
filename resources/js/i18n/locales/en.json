@@ -246,19 +246,14 @@
     },
     "sidebar": {
         "sections": {
-            "overview": "Overview",
-            "masterData": "Master Data",
-            "sales": "Sales",
-            "approval": "Approval",
-            "inventory": "Inventory",
-            "procurement": "Procurement",
-            "crmPricing": "CRM & Pricing",
-            "reports": "Reports",
-            "dineIn": "Dine-In",
-            "operations": "Operations & Control",
-            "userManagement": "User Management",
-            "settings": "Settings",
-            "cooperative": "Cooperative"
+            "home": "Home",
+            "shop": "Store & Canteen",
+            "stock": "Goods & Stock",
+            "purchasing": "Purchasing & Consignment",
+            "cooperative": "Members & Financing",
+            "accounting": "Accounting & Reports",
+            "promo": "Promos & Messages",
+            "settings": "Settings"
         },
         "items": {
             "dashboard": "Dashboard",
