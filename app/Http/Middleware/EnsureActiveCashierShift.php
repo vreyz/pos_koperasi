@@ -17,7 +17,7 @@ class EnsureActiveCashierShift
     {
         $user = $request->user();
 
-        if (! $user || ! $this->cashierShiftService->getActiveShiftForUser($user->id)) {
+        if (! $user || ! $this->cashierShiftService->activeOrAutoOpen($user)) {
             $message = 'Shift kasir belum dibuka.';
 
             if ($request->expectsJson()) {

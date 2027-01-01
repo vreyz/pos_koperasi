@@ -139,6 +139,12 @@ class KantinProductTest extends TestCase
         $this->assertSame([0, 6000], [($again = $service->mark(['NASI'], true))['marked_new'], $again['coop_part']]);
         app(OpnameAnchorService::class)->anchor(['NASI' => 4], '2026-06-30', $this->toko->id, true);
         $this->assertSame(0, (int) $nasi->fresh()->stock);
+
+        // Ternyata barang toko: penjualan, laba, dan kartu stok kembali, dengan opname sebagai patokan.
+        $service->unmark(['NASI', 'SUSU'], $this->toko->id, ['date' => '2026-06-30', 'counts' => ['NASI' => 4, 'SUSU' => 9]], true);
+        $this->assertSame([1, -1, false], [(int) $nasi->fresh()->stock, (int) $susu->fresh()->stock, $nasi->fresh()->is_kantin], 'SUSU memang bukan barang kantin, jadi dilewati');
+        $this->assertSame([1000, 30000], $t->profits()->orderBy('id')->pluck('total')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame([null, null], $t->details()->orderBy('id')->pluck('kantin_cost')->all());
     }
 
     public function test_consigned_or_purchased_goods_are_refused(): void

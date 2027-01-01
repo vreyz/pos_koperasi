@@ -18,6 +18,7 @@ use App\Services\PayableAgingService;
 use App\Services\ReceivableService;
 use App\Support\ProductionSecurityBaseline;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
@@ -35,6 +36,7 @@ class HandleInertiaRequests extends Middleware
     {
         $lowStockNotifications = [];
         $expiringBatchNotifications = [];
+        $expiryAlert = null;
         $receivableNotifications = [];
         $payableNotifications = [];
         $activeCashierShift = null;
@@ -122,14 +124,16 @@ class HandleInertiaRequests extends Middleware
                     ];
                 });
 
-            $expiringBatchNotifications = ProductBatch::with('product:id,title')
+            $expiringBatches = ProductBatch::with('product:id,title')
+                ->whereHas('product', fn ($q) => $q->where('no_expiry', false))
                 ->whereIn('warehouse_id', $warehouseIds)
                 ->where('stock', '>', 0)
                 ->whereNotNull('expired_at')
                 ->whereDate('expired_at', '<=', today()->addDays(30))
                 ->orderBy('expired_at')
-                ->limit(10)
-                ->get()
+                ->get();
+            $expiryAlert = $this->expiryAlert($expiringBatches, $request->user()->can('products-access'));
+            $expiringBatchNotifications = $expiringBatches->take(10)
                 ->map(function ($batch) use ($request) {
                     return [
                         'id' => $batch->id,
@@ -276,6 +280,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'lowStockNotifications' => $lowStockNotifications,
             'expiringBatchNotifications' => $expiringBatchNotifications,
+            'expiryAlert' => $expiryAlert,
             'receivableNotifications' => $receivableNotifications,
             'payableNotifications' => $payableNotifications,
             'payableAgingSummary' => $payableAgingSummary,
@@ -291,6 +296,27 @@ class HandleInertiaRequests extends Middleware
                 'publicRegistrationEnabled' => config('security.auth.public_registration'),
                 'stepUpFreshUntil' => $stepUpFreshUntil,
             ],
+        ];
+    }
+
+    /** Peringatan besar di header, dihitung per barang (satu barang bisa punya beberapa tanggal). */
+    private function expiryAlert(Collection $batches, bool $canOpen): ?array
+    {
+        if ($batches->isEmpty()) {
+            return null;
+        }
+        $products = $batches->groupBy('product_id')->map(fn (Collection $rows) => [
+            'title' => $rows[0]->product->title,
+            'date' => $rows[0]->expired_at->format('d/m/Y'),
+            'days' => (int) today()->diffInDays($rows[0]->expired_at),
+            'stock' => (int) $rows->sum('stock'),
+        ])->values();
+
+        return [
+            'expired' => $products->where('days', '<', 0)->count(),
+            'soon' => $products->where('days', '>=', 0)->count(),
+            'items' => $products->take(4)->all(),
+            'href' => $canOpen ? route('product-expiry.index') : null,
         ];
     }
 }

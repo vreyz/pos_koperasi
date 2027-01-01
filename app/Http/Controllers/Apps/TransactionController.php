@@ -60,6 +60,11 @@ class TransactionController extends Controller
     {
         $userId = auth()->user()->id;
         $activeShift = $this->cashierShiftService->getActiveShiftForUser($userId);
+        if (! $activeShift && $this->cashierShiftService->activeOrAutoOpen(auth()->user())) {
+            session()->reflash();
+
+            return to_route('transactions.index'); // muat ulang supaya data shift di header ikut terisi
+        }
         $activeShift?->load('warehouse.outlet');
         $warehouseId = $activeShift?->warehouse_id;
         $outlet = $activeShift?->warehouse?->outlet;

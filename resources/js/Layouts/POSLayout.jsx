@@ -18,6 +18,7 @@ import {
     IconQuestionMark,
 } from "@tabler/icons-react";
 import Notification from "@/Components/Dashboard/Notification";
+import ExpiryAlert from "@/Components/Dashboard/ExpiryAlert";
 import { useTour } from "@/Hooks/useTour";
 import i18n from "@/i18n";
 import {
@@ -93,9 +94,9 @@ export default function POSLayout({ children }) {
     };
 
     return (
-        <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
+        <div className="h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
             {/* Top Navigation Bar */}
-            <header className="sticky top-0 z-50 h-16 flex items-center justify-between px-4 lg:px-6 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm">
+            <header className="sticky top-0 z-50 h-16 flex-shrink-0 flex items-center justify-between px-4 lg:px-6 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm">
                 {/* Left Section - Logo & Time */}
                 <div className="flex items-center gap-4 lg:gap-6">
                     {/* Mobile Menu Toggle */}
@@ -257,6 +258,7 @@ export default function POSLayout({ children }) {
                     </Link>
                 </div>
             </header>
+            <ExpiryAlert />
 
             {!isOnline && (
                 <div className="bg-amber-500 text-white text-center text-xs font-medium py-1 px-4">
@@ -320,7 +322,7 @@ export default function POSLayout({ children }) {
             )}
 
             {/* Main Content - Full Height */}
-            <main className="flex-1 overflow-hidden">
+            <main className="min-h-0 flex-1 overflow-y-auto">
                 <Toaster
                     position="top-right"
                     toastOptions={{

@@ -49,6 +49,38 @@ class CashierShiftService
         return $shift;
     }
 
+    /**
+     * Shift aktif pengguna; bila belum ada, dibuka otomatis. Modal awal = uang terakhir di laci (hasil hitung
+     * saat shift sebelumnya di gudang itu ditutup). Null bila pengguna tidak boleh membuka shift, atau
+     * gudangnya lebih dari satu dan belum ada shift sebelumnya sebagai patokan.
+     */
+    public function activeOrAutoOpen(User $user): ?CashierShift
+    {
+        if (($shift = $this->getActiveShiftForUser($user->id)) || ! $user->can('cashier-shifts-open')) {
+            return $shift;
+        }
+        $warehouses = $this->outletAccessService->salesWarehousesFor($user);
+        $warehouse = $warehouses->count() === 1
+            ? $warehouses->first()
+            : $warehouses->firstWhere('id', CashierShift::where('user_id', $user->id)->latest('opened_at')->value('warehouse_id'));
+        if (! $warehouse) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($user, $warehouse) {
+            User::whereKey($user->id)->lockForUpdate()->first(); // dua halaman dibuka bersamaan tetap satu shift
+            if ($shift = $this->getActiveShiftForUser($user->id)) {
+                return $shift;
+            }
+            $cash = (int) CashierShift::where('warehouse_id', $warehouse->id)->whereNotNull('closed_at')->latest('closed_at')->latest('id')->value('actual_cash');
+            $shift = $this->openShift($user, $user, max(0, $cash), 'Dibuka otomatis', $warehouse->id);
+            app(AuditLogService::class)->log(event: 'cashier_shift.opened', module: 'cashier_shifts', auditable: $shift, description: 'Shift kasir dibuka otomatis.',
+                after: ['status' => $shift->status, 'opening_cash' => $shift->opening_cash], meta: ['cashier_id' => $user->id, 'opened_by' => $user->id]);
+
+            return $shift;
+        });
+    }
+
     public function openShift(User $cashier, User $actor, int $openingCash, ?string $notes = null, ?int $warehouseId = null): CashierShift
     {
         $existing = CashierShift::query()

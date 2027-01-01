@@ -64,6 +64,39 @@ class CashierShiftTest extends TestCase
         $this->assertSame(CashierShift::STATUS_OPEN, $shift->status);
     }
 
+    public function test_shift_opens_by_itself_with_the_last_counted_cash(): void
+    {
+        $toko = Warehouse::create(['code' => 'TOKO', 'name' => 'Toko', 'type' => 'main', 'is_active' => true, 'sort_order' => 0]);
+        $cashier = $this->createUserWithPermissions(['transactions-access', 'cashier-shifts-open']);
+
+        $this->actingAs($cashier)->get(route('transactions.index'))->assertRedirect(route('transactions.index'));
+        $this->get(route('transactions.index'))->assertInertia(fn (Assert $page) => $page->where('activeCashierShift.opening_cash', 0));
+        $shift = CashierShift::sole();
+        $this->assertSame([$cashier->id, $toko->id], [$shift->user_id, $shift->warehouse_id]);
+
+        // Ditutup dengan uang 250.000 di laci: kasir berikutnya mulai dari angka itu, juga lewat keranjang.
+        app(CashierShiftService::class)->closeShift($shift, $cashier, 250000);
+        $next = $this->createUserWithPermissions(['transactions-access', 'cashier-shifts-open']);
+        $this->actingAs($next)->getJson(route('transactions.held'))->assertOk();
+        $this->assertSame(250000, (int) CashierShift::open()->sole()->opening_cash);
+
+        // Tanpa izin buka shift, tetap tidak dibuka.
+        $viewer = $this->createUserWithPermissions(['transactions-access']);
+        $this->actingAs($viewer)->get(route('transactions.index'))->assertOk();
+        $this->assertSame(2, CashierShift::count());
+    }
+
+    public function test_user_with_several_warehouses_continues_at_the_last_one(): void
+    {
+        Warehouse::create(['code' => 'A', 'name' => 'A', 'type' => 'main', 'is_active' => true, 'sort_order' => 0]);
+        $b = Warehouse::create(['code' => 'B', 'name' => 'B', 'type' => 'main', 'is_active' => true, 'sort_order' => 1]);
+        $cashier = $this->createUserWithPermissions(['transactions-access', 'cashier-shifts-open']);
+        $service = app(CashierShiftService::class);
+        $this->assertNull($service->activeOrAutoOpen($cashier), 'belum tahu gudangnya: pengguna memilih sendiri');
+        $service->closeShift($service->openShift($cashier, $cashier, 0, null, $b->id), $cashier, 0);
+        $this->assertSame($b->id, $service->activeOrAutoOpen($cashier)->warehouse_id);
+    }
+
     public function test_cashier_cannot_open_second_shift_while_first_is_active(): void
     {
         $cashier = $this->createUserWithPermissions([

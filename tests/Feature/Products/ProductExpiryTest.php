@@ -105,6 +105,30 @@ class ProductExpiryTest extends TestCase
         $this->get(route('products.index'))->assertInertia(fn (Assert $page) => $page->has('products.data.0.nearest_expiry'));
     }
 
+    public function test_header_warns_a_month_ahead_and_clears_when_handled(): void
+    {
+        $alert = fn ($check) => $this->actingAs($this->user)->get(route('product-expiry.index'))->assertInertia(fn (Assert $page) => $check($page));
+        $aman = $this->product(5);
+        $this->batch($aman, '2027-01-31', 5); // 31 hari lagi
+        $pen = $this->product(5, ['title' => 'Pulpen']);
+        $this->batch($pen, '2026-12-01', 5);
+        $pen->forceFill(['no_expiry' => true])->save();
+        $alert(fn ($page) => $page->where('expiryAlert', null));
+
+        $soon = $this->product(5);
+        $batch = $this->batch($soon, '2027-01-30', 3); // 30 hari lagi
+        $alert(fn ($page) => $page->where('expiryAlert.expired', 0)->where('expiryAlert.soon', 1)
+            ->where('expiryAlert.items.0', ['title' => $soon->title, 'date' => '30/01/2027', 'days' => 30, 'stock' => 3]));
+
+        $lewat = $this->product(4);
+        $old = $this->batch($lewat, '2026-12-30', 2);
+        $this->batch($lewat, '2027-01-05', 2); // barang yang sama dihitung sekali
+        $alert(fn ($page) => $page->where('expiryAlert.expired', 1)->where('expiryAlert.soon', 1)->where('expiryAlert.items.0.stock', 4));
+
+        ProductBatch::whereKey([$batch->id, $old->id])->update(['stock' => 0]);
+        $alert(fn ($page) => $page->where('expiryAlert.expired', 0)->where('expiryAlert.soon', 1));
+    }
+
     public function test_correct_and_forget_keep_stock(): void
     {
         $p = $this->product(10);
