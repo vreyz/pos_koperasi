@@ -296,6 +296,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::get('shu/{shu}', [ShuController::class, 'show'])->middleware('permission:shu-access')->name('shu.show');
     Route::get('shu/{shu}/export', [ShuController::class, 'export'])->middleware('permission:shu-access')->name('shu.export');
     Route::put('shu/{shu}', [ShuController::class, 'update'])->middleware('permission:shu-manage')->name('shu.update');
+    Route::patch('shu/{shu}/expiry', [ShuController::class, 'updateExpiry'])->middleware('permission:shu-manage')->name('shu.expiry');
     Route::delete('shu/{shu}', [ShuController::class, 'destroy'])->middleware('permission:shu-manage')->name('shu.destroy');
     Route::post('shu/{shu}/calculate', [ShuController::class, 'calculate'])->middleware('permission:shu-manage')->name('shu.calculate');
     Route::post('shu/{shu}/sales-import', [ShuController::class, 'importSales'])->middleware('permission:shu-manage')->name('shu.sales-import');

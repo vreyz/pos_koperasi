@@ -9,11 +9,13 @@ use App\Models\DiningTable;
 use App\Models\MemberContribution;
 use App\Models\Product;
 use App\Models\Receivable;
+use App\Models\ShuPeriod;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\CashierShiftService;
 use App\Services\Cooperative\PayrollReceivableService;
+use App\Services\Cooperative\ShuVoucherService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
@@ -83,6 +85,53 @@ class CooperativePaymentTest extends TestCase
         $this->assertSame(['split', 'paid'], [$transaction->payment_method, $transaction->payment_status]);
         $this->assertSame(10000, app(CashierShiftService::class)->calculateSummary(app(CashierShiftService::class)->getActiveShiftForUser($this->cashier->id))['cash_sales_total']);
         $this->assertSame(0, Receivable::count());
+    }
+
+    public function test_shu_exchange_is_limited_to_the_final_shu_balance(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $period = ShuPeriod::create(['year' => 2025, 'total_shu' => 50000, 'status' => 'draft', 'calculated_at' => now(), 'savings_types' => ['wajib'], 'excluded_customer_ids' => []]);
+        $period->allocations()->create(['customer_id' => $this->employee->id, 'total' => 50000, 'total_rounded' => 50000]);
+        $old = ShuPeriod::create(['year' => 2024, 'total_shu' => 90000, 'status' => 'final', 'calculated_at' => now(), 'savings_types' => ['wajib'], 'excluded_customer_ids' => [], 'finalized_at' => now()]);
+        $old->allocations()->create(['customer_id' => $this->employee->id, 'total' => 90000, 'total_rounded' => 90000]);
+        $service = app(ShuVoucherService::class);
+        $this->assertSame([[['year' => 2025, 'expires_at' => '2027-06-30']], false, 50000], [$service->balances()['periods'], $service->balances()['final'], $service->balances()['rights'][$this->employee->id]]);
+        $this->assertNull($service->remaining($this->employee->id), 'draf tidak membatasi');
+
+        $period->update(['status' => 'final', 'finalized_at' => now()]);
+        $this->checkout(['payment_gateway' => 'shu', 'customer_id' => $this->employee->id]);
+        $this->assertSame(20000, $service->remaining($this->employee->id));
+
+        // Sisa 20.000: belanja 30.000 ditolak, tetapi bisa SHU 20.000 + tunai 10.000.
+        $this->post(route('transactions.addToCart'), ['product_id' => $this->product->id, 'sell_price' => 15000, 'qty' => 2]);
+        $this->post(route('transactions.store'), ['payment_gateway' => 'shu', 'customer_id' => $this->employee->id])->assertSessionHasErrors('customer_id');
+        $this->post(route('transactions.store'), ['customer_id' => $this->employee->id, 'tenders' => [['method' => 'shu', 'amount' => 20000], ['method' => 'cash', 'amount' => 10000]]])->assertSessionHasNoErrors();
+        $this->assertSame([0, 2], [$service->remaining($this->employee->id), Transaction::count()]);
+        $this->get(route('transactions.index'))->assertInertia(fn ($page) => $page->where("shu.used.{$this->employee->id}", 50000)->where('shu.final', true));
+
+        // SHU 2026 menyusul: yang lama tidak ikut terpotong dua kali, dan setelah 30 Juni 2027 hanya SHU 2026 yang berlaku.
+        $next = ShuPeriod::create(['year' => 2026, 'total_shu' => 70000, 'status' => 'final', 'calculated_at' => now(), 'finalized_at' => now(), 'savings_types' => ['wajib'], 'excluded_customer_ids' => []]);
+        $next->allocations()->create(['customer_id' => $this->employee->id, 'total' => 70000, 'total_rounded' => 70000]);
+        $this->assertSame(70000, $service->remaining($this->employee->id));
+        $this->checkout(['payment_gateway' => 'shu', 'customer_id' => $this->employee->id]);
+        $this->travelTo('2027-07-01 10:00:00');
+        $this->assertSame([[['year' => 2026, 'expires_at' => '2028-06-30']], 40000], [$service->balances()['periods'], $service->remaining($this->employee->id)]);
+        $this->travelTo('2028-07-01 10:00:00');
+        $this->assertSame(0, $service->remaining($this->employee->id), 'kedaluwarsa = hangus');
+    }
+
+    public function test_shu_expiry_defaults_to_mid_year_and_can_be_changed(): void
+    {
+        $admin = User::factory()->create();
+        $admin->givePermissionTo(['shu-access', 'shu-manage']);
+        $this->actingAs($admin)->post(route('shu.store'), ['year' => 2026])->assertSessionHasNoErrors();
+        $period = ShuPeriod::where('year', 2026)->sole();
+        $this->assertSame('2028-06-30', $period->expires_at->toDateString());
+
+        $period->update(['status' => 'final', 'finalized_at' => now()]);
+        $this->patch(route('shu.expiry', $period), ['expires_at' => '2026-05-01'])->assertSessionHasErrors('expires_at');
+        $this->patch(route('shu.expiry', $period), ['expires_at' => '2028-09-30'])->assertSessionHasNoErrors();
+        $this->assertSame(['2028-09-30', 'final'], [$period->fresh()->expires_at->toDateString(), $period->fresh()->status]);
     }
 
     public function test_potong_gaji_creates_employee_receivable_settled_by_payroll_pg(): void

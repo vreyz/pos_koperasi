@@ -30,6 +30,7 @@ class ShuPeriod extends Model
         'status',
         'calculated_at',
         'finalized_at',
+        'expires_at',
     ];
 
     /** Sama dengan default kolom, agar model baru langsung berperilaku seperti yang tersimpan. */
@@ -63,7 +64,19 @@ class ShuPeriod extends Model
         'excluded_customer_ids' => 'array',
         'calculated_at' => 'datetime',
         'finalized_at' => 'datetime',
+        'expires_at' => 'date:Y-m-d',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $period) => $period->expires_at ??= self::defaultExpiry((int) $period->year));
+    }
+
+    /** SHU tahun buku Y dibagikan di Y+1 dan berlaku sampai pertengahan Y+2. */
+    public static function defaultExpiry(int $year): string
+    {
+        return ($year + 2).'-06-30';
+    }
 
     public function allocations()
     {

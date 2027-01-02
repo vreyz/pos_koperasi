@@ -3,17 +3,20 @@ import { Head, Link, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconCoins, IconDownload, IconPlus } from "@tabler/icons-react";
 import { useAuthorization } from "@/Utils/authorization";
+import { longDate } from "@/Components/Cooperative/InvoiceSheet";
 import { Badge, PageHeader, Panel, btn, inputBase, inputClass, rupiah, td, th, useFlashToasts } from "@/Components/Cooperative/ui";
 
 export default function Index({ periods, suggestedYear }) {
     useFlashToasts();
     const { can } = useAuthorization();
     const [year, setYear] = useState(suggestedYear);
-    const [error, setError] = useState(null);
+    const [expiry, setExpiry] = useState(""); // kosong = bawaan 30 Juni, dua tahun setelah tahun buku
+    const [errors, setErrors] = useState({});
+    const expiresAt = expiry || `${Number(year) + 2}-06-30`;
 
     const create = (e) => {
         e.preventDefault();
-        router.post(route("shu.store"), { year }, { onError: (err) => setError(err.year) });
+        router.post(route("shu.store"), { year, expires_at: expiresAt }, { onError: setErrors });
     };
 
     return (
@@ -32,9 +35,13 @@ export default function Index({ periods, suggestedYear }) {
                             <span className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Tahun buku</span>
                             <input type="number" className={inputBase + " w-40"} value={year} onChange={(e) => setYear(e.target.value)} />
                         </label>
+                        <label className="block">
+                            <span className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Berlaku sampai</span>
+                            <input type="date" className={inputBase + " w-44"} value={expiresAt} onChange={(e) => setExpiry(e.target.value)} />
+                        </label>
                         <button type="submit" className={btn.primary}><IconPlus size={18} /> Buat SHU {year}</button>
                         <span className="text-sm text-slate-500">Dibagikan tahun {Number(year) + 1}. Pengaturan disalin dari tahun sebelumnya.</span>
-                        {error && <p className="w-full text-sm text-danger-600">{error}</p>}
+                        {(errors.year || errors.expires_at) && <p className="w-full text-sm text-danger-600">{errors.year || errors.expires_at}</p>}
                     </form>
                 </Panel>
             )}
@@ -46,6 +53,7 @@ export default function Index({ periods, suggestedYear }) {
                             <tr>
                                 <th className={th}>Tahun buku</th>
                                 <th className={th}>Dibagikan</th>
+                                <th className={th}>Berlaku sampai</th>
                                 <th className={th + " text-right"}>SHU dibagi</th>
                                 <th className={th}>Sumber penjualan</th>
                                 <th className={th + " text-right"}>Penerima</th>
@@ -59,6 +67,7 @@ export default function Index({ periods, suggestedYear }) {
                                 <tr key={p.id}>
                                     <td className={td}><Link href={route("shu.show", p.id)} className="font-semibold text-primary-600 hover:underline">SHU {p.year}</Link></td>
                                     <td className={td}>{p.year + 1}</td>
+                                    <td className={td}>{longDate(p.expires_at)}</td>
                                     <td className={td + " text-right"}>{rupiah(p.total_shu)}</td>
                                     <td className={td}>{p.sales_source === "excel" ? "Excel" : "POS"}</td>
                                     <td className={td + " text-right"}>{p.allocations_count}</td>
@@ -67,7 +76,7 @@ export default function Index({ periods, suggestedYear }) {
                                     <td className={td}><a href={route("shu.export", p.id)} className="inline-flex items-center gap-1 text-sm text-primary-600 hover:underline dark:text-primary-300"><IconDownload size={16} /> Unduh</a></td>
                                 </tr>
                             ))}
-                            {periods.length === 0 && <tr><td colSpan={8} className="p-10 text-center text-slate-500">Belum ada perhitungan SHU.</td></tr>}
+                            {periods.length === 0 && <tr><td colSpan={9} className="p-10 text-center text-slate-500">Belum ada perhitungan SHU.</td></tr>}
                         </tbody>
                     </table>
                 </div>

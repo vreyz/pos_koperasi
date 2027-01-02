@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Models\Cart;
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductWarehouse;
 use App\Models\Receivable;
 use App\Models\Transaction;
 use App\Models\TransactionTender;
 use App\Services\Cooperative\PayrollReceivableService;
+use App\Services\Cooperative\ShuVoucherService;
 use App\Support\Checkout\CheckoutContext;
 use App\Support\Checkout\CheckoutResult;
 use Illuminate\Support\Facades\DB;
@@ -75,11 +77,18 @@ class CheckoutService
                 ? $this->tenderService->normalize($ctx->tenderInput, $grandTotal, allowEmpty: false, outlet: $ctx->outlet)
                 : [];
 
-            $usesShu = $ctx->useTenders
-                ? collect($tenders)->contains('method', PayrollReceivableService::SHU)
-                : ($ctx->isManualPaid && $ctx->paymentGateway === PayrollReceivableService::SHU);
-            if ($usesShu && ! $ctx->customer) {
-                throw ValidationException::withMessages(['customer_id' => 'Tukar SHU perlu nama pemilik SHU. Pilih pelanggannya dulu.']);
+            $shuAmount = $ctx->useTenders
+                ? (int) collect($tenders)->where('method', PayrollReceivableService::SHU)->sum('amount')
+                : ($ctx->isManualPaid && $ctx->paymentGateway === PayrollReceivableService::SHU ? $grandTotal : 0);
+            if ($shuAmount > 0) {
+                if (! $ctx->customer) {
+                    throw ValidationException::withMessages(['customer_id' => 'Tukar SHU perlu nama pemilik SHU. Pilih pelanggannya dulu.']);
+                }
+                Customer::whereKey($ctx->customer->id)->lockForUpdate()->value('id'); // dua kasir tidak bisa menukar sisa yang sama
+                $shuRemaining = app(ShuVoucherService::class)->remaining($ctx->customer->id);
+                if ($shuRemaining !== null && $shuAmount > $shuRemaining) {
+                    throw ValidationException::withMessages(['customer_id' => 'Sisa SHU tidak cukup. Sisa: Rp '.number_format($shuRemaining, 0, ',', '.').'.']);
+                }
             }
 
             $tenderCash = (int) collect($tenders)->where('method', TransactionTender::METHOD_CASH)->sum('cash_received');

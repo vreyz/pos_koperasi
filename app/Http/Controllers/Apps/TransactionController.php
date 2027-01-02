@@ -20,6 +20,7 @@ use App\Services\BatchService;
 use App\Services\CashierShiftService;
 use App\Services\CheckoutService;
 use App\Services\Cooperative\PayrollReceivableService;
+use App\Services\Cooperative\ShuVoucherService;
 use App\Services\LoyaltyService;
 use App\Services\OutletAccessService;
 use App\Services\Payments\PaymentGatewayManager;
@@ -118,6 +119,7 @@ class TransactionController extends Controller
         return Inertia::render('Dashboard/Transactions/Index', [
             'cart' => $cart,
             'customers' => $customers,
+            'shu' => app(ShuVoucherService::class)->balances(),
             'products' => $products,
             'paymentGateways' => $paymentSetting?->enabledGateways($outlet) ?? [],
             'defaultPaymentGateway' => $defaultGateway,

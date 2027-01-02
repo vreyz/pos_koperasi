@@ -29,6 +29,8 @@ class ShuController extends Controller
         private readonly ImportFileStore $files,
     ) {}
 
+    private const EXPIRY_MESSAGES = ['expires_at.after' => 'Tanggal kedaluwarsa harus sesudah tahun buku SHU.'];
+
     public function index()
     {
         $periods = ShuPeriod::query()
@@ -47,13 +49,15 @@ class ShuController extends Controller
     {
         $data = $request->validate([
             'year' => ['required', 'integer', 'min:2000', 'max:2100', 'unique:shu_periods,year'],
-        ]);
+            'expires_at' => ['nullable', 'date', 'after:'.$request->integer('year').'-12-31'],
+        ], self::EXPIRY_MESSAGES);
 
         // Pakai pengaturan tahun sebelumnya bila ada, supaya user tidak mengisi ulang.
         $previous = ShuPeriod::where('year', '<', $data['year'])->orderByDesc('year')->first();
         $fromDecrees = array_map(fn ($m) => ['customer_id' => $m['customer_id'], 'months' => $m['months']], app(BoardService::class)->membersForYear($data['year']));
         $period = ShuPeriod::create([
             'year' => $data['year'],
+            'expires_at' => $data['expires_at'] ?? null,
             'total_shu' => 0,
             'base_per_person' => $previous->base_per_person ?? 100000,
             'base_requires_savings' => $previous->base_requires_savings ?? true,
@@ -235,6 +239,14 @@ class ShuController extends Controller
         $shu->update(['status' => 'final', 'finalized_at' => now()]);
 
         return back()->with('success', "SHU {$shu->year} dikunci (final).");
+    }
+
+    /** Terpisah dari pengaturan supaya masa berlaku SHU yang sudah final bisa diperpanjang tanpa membuka kunci. */
+    public function updateExpiry(Request $request, ShuPeriod $shu)
+    {
+        $shu->update($request->validate(['expires_at' => ['required', 'date', "after:{$shu->year}-12-31"]], self::EXPIRY_MESSAGES));
+
+        return back()->with('success', "SHU {$shu->year} berlaku sampai {$shu->expires_at->translatedFormat('j F Y')}.");
     }
 
     public function reopen(ShuPeriod $shu)

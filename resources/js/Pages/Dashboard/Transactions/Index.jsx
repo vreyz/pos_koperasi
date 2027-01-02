@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { IconCamera, IconChevronLeft, IconPlayerPause, IconPrinter, IconToolsKitchen2 } from "@tabler/icons-react";
 import POSLayout from "@/Layouts/POSLayout";
 import { rupiah, useFlashToasts } from "@/Components/Cooperative/ui";
+import { longDate } from "@/Components/Cooperative/InvoiceSheet";
 import { formatNumberId } from "@/Components/Cooperative/inputs";
 import BarcodeScanner from "@/Components/POS/BarcodeScanner";
 import CustomerSelect from "@/Components/POS/CustomerSelect";
@@ -50,6 +51,7 @@ function Cashier({
     paymentGateways = [],
     defaultPaymentGateway = "cash",
     bankAccounts = [],
+    shu = null,
     loyaltyTierOptions = [],
 }) {
     const { auth, errors } = usePage().props;
@@ -237,11 +239,18 @@ function Cashier({
 
     const quickCash = payable > 0 ? [...new Set([payable, ...[10000, 20000, 50000, 100000].map((step) => roundUp(payable, step))])].sort((a, b) => a - b) : [];
 
+    // --- Tukar SHU ---
+    const shuRight = shu?.rights?.[customer?.id] ?? 0;
+    const shuUsed = shu?.used?.[customer?.id] ?? 0;
+    const shuLeft = shuRight - shuUsed;
+    const shuAmount = splitMode ? activeTenders.filter((tender) => tender.method === "shu").reduce((total, tender) => total + Number(tender.amount), 0) : payable;
+
     // --- Bayar ---
     const problem = () => {
         if (!items.length) return "Belum ada barang";
         if (payLater && !customer) return "Pilih pelanggan dulu untuk bayar nanti";
         if (usesShu && !customer) return "Pilih nama pemilik SHU dulu";
+        if (usesShu && shu?.final && shuAmount > shuLeft) return `Sisa SHU hanya ${rupiah(Math.max(0, shuLeft))}. Sisanya pakai Bayar Campuran`;
         if (needsCustomer && !customer) return "Pilih pegawai dulu untuk potong gaji";
         if (payLater && !dueDate) return "Isi tanggal jatuh tempo";
         if (isCash && cash < payable) return cashInput ? `Uang kurang ${rupiah(payable - cash)}` : "Isi uang diterima";
@@ -503,7 +512,25 @@ function Cashier({
                             )}
 
                             {!payLater && !splitMode && method === "qris_manual" && <p className="text-sm text-slate-600 dark:text-slate-400">Pelanggan scan QRIS koperasi. Cek uangnya sudah masuk, baru tekan Bayar.</p>}
-                            {usesShu && <p className="text-sm text-slate-600 dark:text-slate-400">Jumlah SHU yang ditukar dicatat atas nama pelanggan. Pastikan sisa SHU-nya cukup, baru tekan Bayar.</p>}
+                            {usesShu && customer && (
+                                <dl className="space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                                    {[
+                                        [`Jumlah SHU ${(shu?.periods ?? []).map((p) => p.year).join(" + ")}`, shuRight],
+                                        ["Sudah ditukar", shuUsed],
+                                        ["Belanja ini", shuAmount],
+                                    ].map(([name, amount]) => (
+                                        <div key={name} className="flex justify-between"><dt>{name}</dt><dd className="tabular-nums">{rupiah(amount)}</dd></div>
+                                    ))}
+                                    <div className={`flex items-baseline justify-between border-t border-slate-200 pt-1 font-semibold dark:border-slate-800 ${shuLeft < shuAmount ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+                                        <dt>{shuLeft < shuAmount ? "SHU kurang" : "Sisa SHU setelah ini"}</dt>
+                                        <dd className="text-xl tabular-nums">{rupiah(Math.abs(shuLeft - shuAmount))}</dd>
+                                    </div>
+                                    <p className="pt-1 text-xs text-slate-500 dark:text-slate-400">
+                                        {shu?.periods?.length ? shu.periods.map((p) => `SHU ${p.year} berlaku sampai ${longDate(p.expires_at)}`).join(". ") : "Tidak ada SHU yang masih berlaku"}
+                                    </p>
+                                    {!shu?.final && <p className="pt-1 text-xs text-amber-700 dark:text-amber-400">SHU ini belum disahkan. Angkanya masih bisa berubah dan belum membatasi kasir.</p>}
+                                </dl>
+                            )}
                             {!payLater && !splitMode && method === "bank_transfer" && (
                                 <label className="block">
                                     <span className={label}>Rekening tujuan</span>
