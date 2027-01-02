@@ -83,8 +83,9 @@ class CashierShiftService
             'opened_by' => $actor->id,
             'opened_at' => now(),
             'opening_cash' => $openingCash,
-            'opening_gopay' => $openingGopay,
+            'opening_gopay' => $openingGopay ?? 0,
             'expected_cash' => $openingCash,
+            'expected_gopay' => $openingGopay ?? 0,
             'notes' => $notes,
             'warehouse_id' => $warehouseId,
             'status' => CashierShift::STATUS_OPEN,
@@ -124,6 +125,19 @@ class CashierShiftService
         // Split payments: non-cash portion = grand_total minus cash tenders.
         $nonCashSalesTotal -= $splitCashTenderTotal;
 
+        // QRIS toko masuk ke GoPay; transfer dan kartu tidak.
+        $gopaySalesTotal = (int) (clone $transactions)
+            ->where('payment_method', 'qris_manual')
+            ->where('payment_status', 'paid')
+            ->sum('grand_total')
+            + (int) TransactionTender::query()
+                ->whereHas('transaction', fn ($q) => $q
+                    ->where('cashier_shift_id', $shift->id)
+                    ->where('payment_method', 'split')
+                    ->where('payment_status', 'paid'))
+                ->where('method', 'qris_manual')
+                ->sum('amount');
+
         $cashRefundTotal = (int) (clone $salesReturns)
             ->where('return_type', 'refund_cash')
             ->sum('refund_amount');
@@ -147,6 +161,7 @@ class CashierShiftService
         return [
             'cash_sales_total' => $cashSalesTotal,
             'non_cash_sales_total' => $nonCashSalesTotal,
+            'gopay_sales_total' => $gopaySalesTotal,
             'cash_refund_total' => $cashRefundTotal,
             'non_cash_refund_total' => $nonCashRefundTotal,
             'cash_in_total' => $cashInTotal,
@@ -154,6 +169,7 @@ class CashierShiftService
             'transactions_count' => $transactionsCount,
             'sales_returns_count' => $salesReturnsCount,
             'expected_cash' => $expectedCash,
+            'expected_gopay' => (int) $shift->opening_gopay + $gopaySalesTotal,
         ];
     }
 
@@ -214,8 +230,9 @@ class CashierShiftService
 
             $lockedShift->update([
                 'actual_cash' => $actualCash,
-                'actual_gopay' => $actualGopay,
+                'actual_gopay' => $actualGopay ?? 0,
                 'expected_cash' => $summary['expected_cash'],
+                'expected_gopay' => $summary['expected_gopay'],
                 'cash_sales_total' => $summary['cash_sales_total'],
                 'non_cash_sales_total' => $summary['non_cash_sales_total'],
                 'cash_refund_total' => $summary['cash_refund_total'],
@@ -247,7 +264,7 @@ class CashierShiftService
             'id' => $shift->id,
             'status' => $shift->status,
             'opening_cash' => (int) $shift->opening_cash,
-            'opening_gopay' => $shift->opening_gopay,
+            'opening_gopay' => (int) $shift->opening_gopay,
             'opened_at' => optional($shift->opened_at)?->toISOString(),
             'notes' => $shift->notes,
             'warehouse' => $shift->warehouse ? [

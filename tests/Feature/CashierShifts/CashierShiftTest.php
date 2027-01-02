@@ -77,15 +77,27 @@ class CashierShiftTest extends TestCase
         $shift = CashierShift::sole();
         $this->assertSame([100000, 50000], [$shift->opening_cash, $shift->opening_gopay]);
 
-        // Saldo GoPay tidak ikut dihitung sebagai uang tunai di laci.
-        $this->post(route('cashier-shifts.close', $shift), ['actual_cash' => 100000, 'actual_gopay' => 75000])->assertSessionHasNoErrors();
-        $this->assertSame([0, 75000], [(int) $shift->fresh()->cash_difference, $shift->fresh()->actual_gopay]);
-        $this->assertStringContainsString('GOPAY AKHIR', app(\App\Services\ThermalPrintService::class)->generateShiftReportHtml($shift->fresh(), 'Z'));
-        $this->get(route('transactions.index'))->assertInertia(fn (Assert $page) => $page->where('lastClosing.cash', 100000)->where('lastClosing.gopay', 75000));
+        // Penjualan QRIS menambah GoPay; transfer dan QRIS yang belum lunas tidak.
+        foreach ([['qris_manual', 'paid', 30000], ['qris_manual', 'pending_approval', 5000], ['bank_transfer', 'paid', 7000], ['cash', 'paid', 20000]] as [$method, $status, $total]) {
+            Transaction::create(['cashier_id' => $cashier->id, 'cashier_shift_id' => $shift->id, 'invoice' => 'TRX-'.Str::random(8), 'cash' => $total, 'change' => 0,
+                'discount' => 0, 'shipping_cost' => 0, 'grand_total' => $total, 'payment_method' => $method, 'payment_status' => $status]);
+        }
+        $this->get(route('cashier-shifts.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('activeShift.expected_cash', 120000)->where('activeShift.expected_gopay', 80000)
+            ->where('shifts.data.0.expected_gopay', 80000)->where('shifts.data.0.gopay_difference', null));
+        $print = fn (string $type) => preg_replace('/[\s.]+/', ' ', app(\App\Services\ThermalPrintService::class)->generateShiftReportText($shift->fresh(), '80mm', $type));
+        $this->assertStringContainsString('TUNAI SEHARUSNYA 120 000', $print('X'));
+        $this->assertStringContainsString('GOPAY SEHARUSNYA 80 000', $print('X'));
 
-        // GoPay boleh dikosongkan: tersimpan sebagai tidak dicatat, bukan nol.
+        $this->post(route('cashier-shifts.close', $shift), ['actual_cash' => 120000, 'actual_gopay' => 75000])->assertSessionHasNoErrors();
+        $this->assertSame([0, 80000, 75000], [(int) $shift->fresh()->cash_difference, $shift->fresh()->expected_gopay, $shift->fresh()->actual_gopay]);
+        $this->assertStringContainsString('SELISIH GOPAY -5 000', $print('Z'));
+        $this->get(route('cashier-shifts.show', $shift))->assertInertia(fn (Assert $page) => $page->where('cashierShift.gopay_difference', -5000));
+        $this->get(route('transactions.index'))->assertInertia(fn (Assert $page) => $page->where('lastClosing.cash', 120000)->where('lastClosing.gopay', 75000));
+
+        // GoPay yang dikosongkan dianggap nol.
         $this->post(route('cashier-shifts.store'), ['opening_cash' => 100000, 'opening_gopay' => ''])->assertSessionHasNoErrors();
-        $this->assertNull(CashierShift::open()->sole()->opening_gopay);
+        $this->assertSame(0, CashierShift::open()->sole()->opening_gopay);
     }
 
     public function test_cashier_cannot_open_second_shift_while_first_is_active(): void

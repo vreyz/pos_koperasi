@@ -418,10 +418,10 @@ export default function Dashboard({
                     className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
                 >
                     <ListCard
-                        title="Shift Aktif"
+                        title="Kasir yang Buka"
                         subtitle="Pemantauan kasir"
                         icon={IconWallet}
-                        emptyMessage="Tidak ada shift aktif"
+                        emptyMessage="Tidak ada kasir yang buka"
                     >
                         {activeShifts.length > 0 && (
                             <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -439,9 +439,10 @@ export default function Dashboard({
                                                     {shift.transactions_count} transaksi
                                                 </p>
                                             </div>
-                                            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                                {formatCurrency(shift.expected_cash)}
-                                            </span>
+                                            <div className="text-right text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                                <p>Tunai {formatCurrency(shift.expected_cash)}</p>
+                                                <p>GoPay {formatCurrency(shift.expected_gopay)}</p>
+                                            </div>
                                         </div>
                                     </div>
                                 ))}

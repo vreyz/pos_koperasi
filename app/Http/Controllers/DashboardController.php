@@ -207,6 +207,7 @@ class DashboardController extends Controller
                     'opened_at' => optional($shift->opened_at)?->toISOString(),
                     'opening_cash' => (int) $shift->opening_cash,
                     'expected_cash' => $summary['expected_cash'],
+                    'expected_gopay' => $summary['expected_gopay'],
                     'transactions_count' => $summary['transactions_count'],
                     'cash_sales_total' => $summary['cash_sales_total'],
                     'user' => [

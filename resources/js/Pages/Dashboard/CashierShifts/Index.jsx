@@ -30,6 +30,18 @@ const formatDateTime = (value) => {
     }).format(new Date(value));
 };
 
+/** Dua baris: tunai dan GoPay. */
+const CashAndGopay = ({ cash, gopay, className = "" }) => (
+    <div className={`space-y-1 whitespace-nowrap ${className}`}>
+        {[["Tunai", cash], ["GoPay", gopay]].map(([label, value]) => (
+            <div key={label} className="flex justify-between gap-3">
+                <span className="font-normal text-slate-500 dark:text-slate-400">{label}</span>
+                <span>{formatCurrency(value)}</span>
+            </div>
+        ))}
+    </div>
+);
+
 export default function Index({
     shifts,
     filters,
@@ -40,8 +52,8 @@ export default function Index({
 }) {
     const { auth, errors } = usePage().props;
     const { can } = useAuthorization();
-    const [openingCash, setOpeningCash] = useState(lastClosing?.cash ?? "");
-    const [openingGopay, setOpeningGopay] = useState(lastClosing?.gopay ?? "");
+    const [openingCash, setOpeningCash] = useState(lastClosing?.cash ?? 0);
+    const [openingGopay, setOpeningGopay] = useState(lastClosing?.gopay ?? 0);
     const [notes, setNotes] = useState("");
     const [warehouseId, setWarehouseId] = useState(warehouses.length > 0 ? warehouses[0].id : "");
     const [cashModal, setCashModal] = useState(null); // 'in' | 'out' | null
@@ -77,8 +89,8 @@ export default function Index({
         event.preventDefault();
 
         const payload = {
-            opening_cash: openingCash,
-            opening_gopay: openingGopay,
+            opening_cash: openingCash || 0,
+            opening_gopay: openingGopay || 0,
             notes,
         };
         if (warehouseId) {
@@ -123,7 +135,7 @@ export default function Index({
                             Shift Kasir
                         </h1>
                         <p className="text-sm text-slate-500 dark:text-slate-400">
-                            Buka shift, pantau shift aktif, dan review cash closing.
+                            Buka kasir, pantau kasir yang sedang buka, dan periksa hasil tutup kasir.
                         </p>
                     </div>
                     {activeShift && (
@@ -132,7 +144,7 @@ export default function Index({
                             className="inline-flex items-center gap-2 rounded-xl bg-primary-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-primary-500/30 transition-colors hover:bg-primary-600"
                         >
                             <IconEye size={18} />
-                            <span>Lihat Shift Aktif</span>
+                            <span>Lihat Kasir yang Buka</span>
                         </Link>
                     )}
                 </div>
@@ -144,17 +156,17 @@ export default function Index({
                     >
                         <div className="mb-4">
                             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                                Buka Shift Baru
+                                Buka Kasir
                             </h2>
                             <p className="text-sm text-slate-500 dark:text-slate-400">
-                                Shift aktif diperlukan sebelum kasir dapat memproses transaksi.
+                                {lastClosing ? "Isian di bawah diambil dari tutup kasir terakhir. Hitung uangnya, lalu ubah bila jumlahnya berbeda." : "Hitung uang tunai di laci dan saldo GoPay sekarang, lalu catat di sini."}
                             </p>
                         </div>
 
                         <form onSubmit={handleOpenShift} className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Uang tunai di laci
+                                    Uang Tunai
                                 </label>
                                 <MoneyInput value={openingCash} onChange={setOpeningCash} placeholder="0" />
                                 {errors?.opening_cash && (
@@ -163,7 +175,7 @@ export default function Index({
                             </div>
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Saldo GoPay</label>
-                                <MoneyInput value={openingGopay} onChange={setOpeningGopay} placeholder="Kosongkan bila tidak ada" />
+                                <MoneyInput value={openingGopay} onChange={setOpeningGopay} placeholder="0" />
                                 {errors?.opening_gopay && <p className="mt-2 text-xs text-rose-500">{errors.opening_gopay}</p>}
                             </div>
                             <div>
@@ -200,7 +212,7 @@ export default function Index({
                                     className="inline-flex items-center gap-2 rounded-xl bg-primary-500 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary-600"
                                 >
                                     <IconCashBanknote size={18} />
-                                    <span>Buka Shift</span>
+                                    <span>Buka Kasir</span>
                                 </button>
                             </div>
                         </form>
@@ -211,7 +223,7 @@ export default function Index({
                     <div data-tour="shifts-active" className="grid gap-4 md:grid-cols-4">
                         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
                             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                                Shift Aktif
+                                Sedang Buka
                             </p>
                             <p className="mt-2 text-lg font-semibold text-emerald-900 dark:text-emerald-100">
                                 {activeShift.user?.name}
@@ -227,20 +239,15 @@ export default function Index({
                         </div>
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                Modal Awal
+                                Saat Buka
                             </p>
-                            <p className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
-                                {formatCurrency(activeShift.opening_cash)}
-                            </p>
-                            {activeShift.opening_gopay !== null && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">GoPay {formatCurrency(activeShift.opening_gopay)}</p>}
+                            <CashAndGopay cash={activeShift.opening_cash} gopay={activeShift.opening_gopay} className="mt-2 font-semibold text-slate-900 dark:text-white" />
                         </div>
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                Expected Cash
+                                Seharusnya Sekarang
                             </p>
-                            <p className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
-                                {formatCurrency(activeShift.expected_cash)}
-                            </p>
+                            <CashAndGopay cash={activeShift.expected_cash} gopay={activeShift.expected_gopay} className="mt-2 font-semibold text-slate-900 dark:text-white" />
                         </div>
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -386,9 +393,9 @@ export default function Index({
                         className="h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                         <option value="">Semua Status</option>
-                        <option value="open">Open</option>
-                        <option value="closed">Closed</option>
-                        <option value="force_closed">Force Closed</option>
+                        <option value="open">Buka</option>
+                        <option value="closed">Tutup</option>
+                        <option value="force_closed">Ditutup Paksa</option>
                     </select>
                     <input
                         type="date"
@@ -405,7 +412,7 @@ export default function Index({
                 </div>
 
                 <div data-tour="shifts-history">
-                    <Table.Card title="Histori Shift Kasir">
+                    <Table.Card title="Riwayat Kasir">
                     <Table>
                         <Table.Thead>
                             <tr>
@@ -413,7 +420,8 @@ export default function Index({
                                 <Table.Th>Status</Table.Th>
                                 <Table.Th>Buka</Table.Th>
                                 <Table.Th>Tutup</Table.Th>
-                                <Table.Th>Expected Cash</Table.Th>
+                                <Table.Th>Saat Buka</Table.Th>
+                                <Table.Th>Seharusnya</Table.Th>
                                 <Table.Th>Selisih</Table.Th>
                                 <Table.Th className="w-24 text-center">Aksi</Table.Th>
                             </tr>
@@ -426,9 +434,6 @@ export default function Index({
                                             <div>
                                                 <p className="font-semibold text-slate-800 dark:text-slate-200">
                                                     {shift.user?.name || "-"}
-                                                </p>
-                                                <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                    Modal {formatCurrency(shift.opening_cash)}{shift.opening_gopay !== null && ` · GoPay ${formatCurrency(shift.opening_gopay)}`}
                                                 </p>
                                             </div>
                                         </Table.Td>
@@ -443,19 +448,20 @@ export default function Index({
                                                 }`}
                                             >
                                                 {shift.status === "open"
-                                                    ? "Open"
+                                                    ? "Buka"
                                                     : shift.status === "force_closed"
-                                                      ? "Force Closed"
-                                                      : "Closed"}
+                                                      ? "Ditutup Paksa"
+                                                      : "Tutup"}
                                             </span>
                                         </Table.Td>
                                         <Table.Td>{formatDateTime(shift.opened_at)}</Table.Td>
                                         <Table.Td>{formatDateTime(shift.closed_at)}</Table.Td>
-                                        <Table.Td>{formatCurrency(shift.expected_cash)}</Table.Td>
+                                        <Table.Td><CashAndGopay cash={shift.opening_cash} gopay={shift.opening_gopay} /></Table.Td>
+                                        <Table.Td><CashAndGopay cash={shift.expected_cash} gopay={shift.expected_gopay} /></Table.Td>
                                         <Table.Td>
                                             {shift.cash_difference === null
                                                 ? "-"
-                                                : formatCurrency(shift.cash_difference)}
+                                                : <CashAndGopay cash={shift.cash_difference} gopay={shift.gopay_difference} />}
                                         </Table.Td>
                                         <Table.Td className="text-center">
                                             <Link
@@ -469,10 +475,10 @@ export default function Index({
                                 ))
                             ) : (
                                 <Table.Empty
-                                    colSpan={7}
+                                    colSpan={8}
                                     message={
                                         <div className="text-slate-500 dark:text-slate-400">
-                                            Belum ada histori shift kasir.
+                                            Belum ada riwayat kasir.
                                         </div>
                                     }
                                 >

@@ -46,9 +46,9 @@ export default function Show({ cashierShift, canForceClose = false }) {
     const { auth, errors } = usePage().props;
     const { can } = useAuthorization();
     const [actualCash, setActualCash] = useState(
-        cashierShift.actual_cash !== null ? String(cashierShift.actual_cash) : ""
+        cashierShift.actual_cash ?? 0
     );
-    const [actualGopay, setActualGopay] = useState("");
+    const [actualGopay, setActualGopay] = useState(0);
     const [closeNotes, setCloseNotes] = useState(cashierShift.close_notes || "");
 
     const canCloseShift = useMemo(() => {
@@ -69,17 +69,15 @@ export default function Show({ cashierShift, canForceClose = false }) {
         cashierShift.user?.id,
     ]);
 
-    const actualCashNumber = Number(actualCash || 0);
-    const difference = actualCash === ""
-        ? null
-        : actualCashNumber - Number(cashierShift.expected_cash || 0);
+    const cashDifference = Number(actualCash || 0) - cashierShift.expected_cash;
+    const gopayDifference = Number(actualGopay || 0) - cashierShift.expected_gopay;
 
     const handleCloseShift = (event) => {
         event.preventDefault();
 
         router.post(route("cashier-shifts.close", cashierShift.id), {
-            actual_cash: actualCash,
-            actual_gopay: actualGopay,
+            actual_cash: actualCash || 0,
+            actual_gopay: actualGopay || 0,
             close_notes: closeNotes,
         });
     };
@@ -96,7 +94,7 @@ export default function Show({ cashierShift, canForceClose = false }) {
                             className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-primary-600 dark:text-slate-400 dark:hover:text-primary-400"
                         >
                             <IconArrowLeft size={16} />
-                            <span>Kembali ke histori shift</span>
+                            <span>Kembali ke riwayat kasir</span>
                         </Link>
                         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
                             Shift Kasir {cashierShift.user?.name || "-"}
@@ -133,16 +131,16 @@ export default function Show({ cashierShift, canForceClose = false }) {
                         }`}
                     >
                         {cashierShift.status === "open"
-                            ? "Shift Aktif"
+                            ? "Sedang Buka"
                             : cashierShift.status === "force_closed"
-                              ? "Force Closed"
-                              : "Shift Closed"}
+                              ? "Ditutup Paksa"
+                              : "Tutup"}
                     </span>
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    <MetricCard title="Modal Awal" value={formatCurrency(cashierShift.opening_cash)} icon={IconWallet} />
-                    <MetricCard title="Expected Cash" value={formatCurrency(cashierShift.expected_cash)} icon={IconCashBanknote} />
+                    <MetricCard title="Tunai Seharusnya" value={formatCurrency(cashierShift.expected_cash)} icon={IconWallet} />
+                    <MetricCard title="GoPay Seharusnya" value={formatCurrency(cashierShift.expected_gopay)} icon={IconCashBanknote} />
                     <MetricCard title="Penjualan Tunai" value={formatCurrency(cashierShift.cash_sales_total)} icon={IconReceipt} />
                     <MetricCard title="Refund Tunai" value={formatCurrency(cashierShift.cash_refund_total)} icon={IconRotateClockwise2} />
                 </div>
@@ -193,11 +191,11 @@ export default function Show({ cashierShift, canForceClose = false }) {
 
                         <div className="mt-5 grid gap-4 md:grid-cols-2">
                             <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/60">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Catatan Shift</p>
+                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Catatan Buka Kasir</p>
                                 <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{cashierShift.notes || "Tidak ada catatan pembukaan."}</p>
                             </div>
                             <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/60">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Catatan Closing</p>
+                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Catatan Tutup Kasir</p>
                                 <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{cashierShift.close_notes || "Tidak ada catatan penutupan."}</p>
                             </div>
                         </div>
@@ -206,47 +204,44 @@ export default function Show({ cashierShift, canForceClose = false }) {
                     <div className="space-y-6">
                         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
                             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                                Cash Closing
+                                Tunai dan GoPay
                             </h2>
-                            <div className="mt-4 space-y-3">
-                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
-                                    <span className="text-sm text-slate-500 dark:text-slate-400">Expected Cash</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">{formatCurrency(cashierShift.expected_cash)}</span>
-                                </div>
-                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
-                                    <span className="text-sm text-slate-500 dark:text-slate-400">Actual Cash</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">
-                                        {cashierShift.actual_cash === null ? "-" : formatCurrency(cashierShift.actual_cash)}
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
-                                    <span className="text-sm text-slate-500 dark:text-slate-400">Selisih</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">
-                                        {cashierShift.cash_difference === null ? "-" : formatCurrency(cashierShift.cash_difference)}
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
-                                    <span className="text-sm text-slate-500 dark:text-slate-400">GoPay saat buka</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">{cashierShift.opening_gopay === null ? "-" : formatCurrency(cashierShift.opening_gopay)}</span>
-                                </div>
-                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
-                                    <span className="text-sm text-slate-500 dark:text-slate-400">GoPay saat tutup</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">{cashierShift.actual_gopay === null ? "-" : formatCurrency(cashierShift.actual_gopay)}</span>
-                                </div>
-                            </div>
+                            <table className="mt-4 w-full text-sm text-slate-900 dark:text-white">
+                                <thead>
+                                    <tr className="text-slate-500 dark:text-slate-400">
+                                        <th />
+                                        <th className="pb-2 text-right font-medium">Tunai</th>
+                                        <th className="pb-2 text-right font-medium">GoPay</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                    {[
+                                        ["Saat buka", cashierShift.opening_cash, cashierShift.opening_gopay],
+                                        ["Seharusnya", cashierShift.expected_cash, cashierShift.expected_gopay],
+                                        ["Dihitung", cashierShift.actual_cash, cashierShift.actual_gopay],
+                                        ["Selisih", cashierShift.cash_difference, cashierShift.gopay_difference],
+                                    ].map(([label, cash, gopay]) => (
+                                        <tr key={label}>
+                                            <td className="py-3 text-slate-500 dark:text-slate-400">{label}</td>
+                                            <td className="py-3 text-right font-semibold">{cash === null ? "-" : formatCurrency(cash)}</td>
+                                            <td className="py-3 text-right font-semibold">{gopay === null ? "-" : formatCurrency(gopay)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
 
                         {canCloseShift && (
                             <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
                                 <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                                    Tutup Shift
+                                    Tutup Kasir
                                 </h2>
                                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                                     Hitung uang tunai di laci dan saldo GoPay. Angka ini menjadi isian awal saat kasir dibuka lagi.
                                 </p>
                                 <form onSubmit={handleCloseShift} className="mt-4 space-y-4">
                                     <div>
-                                        <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Kas Fisik Aktual</label>
+                                        <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Uang Tunai</label>
                                         <MoneyInput value={actualCash} onChange={setActualCash} placeholder="0" />
                                         {errors?.actual_cash && (
                                             <p className="mt-2 text-xs text-rose-500">{errors.actual_cash}</p>
@@ -254,11 +249,11 @@ export default function Show({ cashierShift, canForceClose = false }) {
                                     </div>
                                     <div>
                                         <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Saldo GoPay</label>
-                                        <MoneyInput value={actualGopay} onChange={setActualGopay} placeholder="Kosongkan bila tidak ada" />
+                                        <MoneyInput value={actualGopay} onChange={setActualGopay} placeholder="0" />
                                         {errors?.actual_gopay && <p className="mt-2 text-xs text-rose-500">{errors.actual_gopay}</p>}
                                     </div>
                                     <div>
-                                        <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Catatan Closing</label>
+                                        <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Catatan</label>
                                         <textarea
                                             rows={4}
                                             value={closeNotes}
@@ -267,23 +262,21 @@ export default function Show({ cashierShift, canForceClose = false }) {
                                             placeholder="Opsional"
                                         />
                                     </div>
-                                    {difference !== null && (
-                                        <div
-                                            className={`rounded-xl px-4 py-3 text-sm ${
-                                                difference === 0
-                                                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
-                                                    : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
-                                            }`}
-                                        >
-                                            Selisih closing: {formatCurrency(difference)}
-                                        </div>
-                                    )}
+                                    <div
+                                        className={`rounded-xl px-4 py-3 text-sm ${
+                                            cashDifference === 0 && gopayDifference === 0
+                                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
+                                                : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
+                                        }`}
+                                    >
+                                        Selisih: Tunai {formatCurrency(cashDifference)} · GoPay {formatCurrency(gopayDifference)}
+                                    </div>
                                     <button
                                         type="submit"
                                         className="inline-flex items-center gap-2 rounded-xl bg-primary-500 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary-600"
                                     >
                                         <IconCashBanknote size={18} />
-                                        <span>Finalisasi Closing</span>
+                                        <span>Tutup Kasir</span>
                                     </button>
                                 </form>
                             </div>

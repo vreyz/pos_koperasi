@@ -118,6 +118,11 @@ class ThermalPrintService
         $storeAddress = Setting::getForOutlet('store_address', $outlet, '');
         $maxWidth = $paperSize === '58mm' ? 32 : 48;
         $isX = $reportType === 'X';
+        if ($shift->isOpen()) {
+            // Kasir belum ditutup: angkanya belum tersimpan, jadi dihitung saat dicetak (tidak disimpan).
+            $summary = app(CashierShiftService::class)->calculateSummary($shift);
+            $shift = (clone $shift)->fill(array_intersect_key($summary, array_flip($shift->getFillable())));
+        }
 
         $lines = [];
         $lines[] = '';
@@ -160,21 +165,19 @@ class ThermalPrintService
         $lines[] = $this->leftRight('Total Transaksi', (string) $shift->transactions_count, $maxWidth);
         $lines[] = $this->leftRight('Total Retur', (string) $shift->sales_returns_count, $maxWidth);
         $lines[] = $this->line($maxWidth);
-        $lines[] = $this->leftRight('MODAL AWAL', number_format((int) $shift->opening_cash, 0, ',', '.'), $maxWidth);
-        if ($shift->opening_gopay !== null) {
-            $lines[] = $this->leftRight('GOPAY AWAL', number_format($shift->opening_gopay, 0, ',', '.'), $maxWidth);
-        }
-        $lines[] = $this->leftRight('EXPECTED CASH', number_format((int) $shift->expected_cash, 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('TUNAI SAAT BUKA', number_format((int) $shift->opening_cash, 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('TUNAI SEHARUSNYA', number_format((int) $shift->expected_cash, 0, ',', '.'), $maxWidth);
 
         if ($shift->actual_cash !== null) {
-            $lines[] = $this->leftRight('KAS FISIK', number_format((int) $shift->actual_cash, 0, ',', '.'), $maxWidth);
-            $diffLabel = ($shift->cash_difference ?? 0) === 0
-                ? 'SELISIH (BALANCE)'
-                : 'SELISIH';
-            $lines[] = $this->leftRight($diffLabel, number_format((int) $shift->cash_difference, 0, ',', '.'), $maxWidth);
+            $lines[] = $this->leftRight('TUNAI DIHITUNG', number_format((int) $shift->actual_cash, 0, ',', '.'), $maxWidth);
+            $lines[] = $this->leftRight('SELISIH TUNAI', number_format((int) $shift->cash_difference, 0, ',', '.'), $maxWidth);
         }
-        if ($shift->actual_gopay !== null) {
-            $lines[] = $this->leftRight('GOPAY AKHIR', number_format($shift->actual_gopay, 0, ',', '.'), $maxWidth);
+        $lines[] = $this->line($maxWidth);
+        $lines[] = $this->leftRight('GOPAY SAAT BUKA', number_format((int) $shift->opening_gopay, 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('GOPAY SEHARUSNYA', number_format((int) $shift->expected_gopay, 0, ',', '.'), $maxWidth);
+        if (! $shift->isOpen()) {
+            $lines[] = $this->leftRight('GOPAY DIHITUNG', number_format((int) $shift->actual_gopay, 0, ',', '.'), $maxWidth);
+            $lines[] = $this->leftRight('SELISIH GOPAY', number_format((int) $shift->actual_gopay - (int) $shift->expected_gopay, 0, ',', '.'), $maxWidth);
         }
 
         $lines[] = $this->line($maxWidth);
