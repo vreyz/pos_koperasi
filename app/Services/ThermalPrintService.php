@@ -73,7 +73,7 @@ class ThermalPrintService
                     'midtrans' => 'Midtrans',
                     'xendit' => 'Xendit',
                     'qris' => 'QRIS',
-                    default => ucfirst(str_replace('_', ' ', $tender->method)),
+                    default => PayrollReceivableService::LABELS[$tender->method] ?? ucfirst(str_replace('_', ' ', $tender->method)),
                 };
                 $lines[] = $this->leftRight($label, number_format((int) $tender->amount, 0, ',', '.'), $maxWidth);
                 if ($tender->method === 'cash' && $tender->change > 0) {

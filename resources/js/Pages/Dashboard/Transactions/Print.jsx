@@ -116,7 +116,7 @@ export default function Print({ transaction }) {
         midtrans: "Midtrans",
         xendit: "Xendit",
         qris: "QRIS",
-        split: "Split Pembayaran",
+        split: "Bayar Campuran",
         pay_later: "Piutang",
         qris_manual: "QRIS",
         card: "Kartu Debit/Kredit",
@@ -126,13 +126,6 @@ export default function Print({ transaction }) {
         transaction?.payment_method || "cash"
     ).toLowerCase();
     const paymentMethodLabel = paymentLabels[paymentMethodKey] ?? "Tunai";
-    const tenderLabels = {
-        cash: "Tunai",
-        bank_transfer: "Transfer Bank",
-        midtrans: "Midtrans",
-        xendit: "Xendit",
-        qris: "QRIS",
-    };
 
     const paymentStatuses = {
         paid: "Lunas",
@@ -645,7 +638,7 @@ export default function Print({ transaction }) {
                                             </span>
                                             {transaction.tenders?.length > 0 && (
                                                 <span className="inline-flex items-center px-3 py-1 text-xs font-semibold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                                    {transaction.tenders.length} tender
+                                                    {transaction.tenders.length} cara bayar
                                                 </span>
                                             )}
                                             {transaction.order_type && (
@@ -875,7 +868,7 @@ export default function Print({ transaction }) {
                                         <div className="mt-3 space-y-1 border-t border-slate-200 pt-3 dark:border-slate-700">
                                             {transaction.tenders.map((tender) => (
                                                 <div key={tender.id} className="flex justify-between text-slate-600 dark:text-slate-400">
-                                                    <span>{tenderLabels[tender.method] ?? tender.method}</span>
+                                                    <span>{paymentLabels[tender.method] ?? tender.method}</span>
                                                     <span>{formatPrice(tender.amount)}</span>
                                                 </div>
                                             ))}

@@ -63,7 +63,7 @@ export default function ThermalReceipt({
         midtrans: "MIDTRANS",
         xendit: "XENDIT",
         qris: "QRIS",
-        split: "SPLIT PEMBAYARAN",
+        split: "BAYAR CAMPURAN",
         qris_manual: "QRIS",
         card: "KARTU DEBIT/KREDIT",
         potong_gaji: "POTONG GAJI",
@@ -226,12 +226,20 @@ export default function ThermalReceipt({
             {/* Payment Info */}
             <div className="my-1">
                 {transaction?.tenders?.length > 0 ? (
-                    transaction.tenders.map((tender) => (
-                        <div key={tender.id} className="flex justify-between">
-                            <span>{paymentLabels[tender.method] || tender.method}</span>
-                            <span>{formatPrice(tender.amount)}</span>
-                        </div>
-                    ))
+                    <>
+                        {transaction.tenders.map((tender) => (
+                            <div key={tender.id} className="flex justify-between">
+                                <span>{paymentLabels[tender.method] || tender.method}</span>
+                                <span>{formatPrice(tender.amount)}</span>
+                            </div>
+                        ))}
+                        {change > 0 && (
+                            <div className="flex justify-between">
+                                <span>Kembali</span>
+                                <span>{formatPrice(change)}</span>
+                            </div>
+                        )}
+                    </>
                 ) : (
                     <>
                         <div className="flex justify-between">
@@ -432,12 +440,20 @@ export function ThermalReceipt58mm({
                 <span>{formatPrice(transaction?.grand_total)}</span>
             </div>
             {transaction?.tenders?.length > 0 ? (
-                transaction.tenders.map((tender) => (
-                    <div key={tender.id} className="flex justify-between">
-                        <span>{paymentLabels[tender.method] || tender.method}</span>
-                        <span>{formatPrice(tender.amount)}</span>
-                    </div>
-                ))
+                <>
+                    {transaction.tenders.map((tender) => (
+                        <div key={tender.id} className="flex justify-between">
+                            <span>{paymentLabels[tender.method] || tender.method}</span>
+                            <span>{formatPrice(tender.amount)}</span>
+                        </div>
+                    ))}
+                    {change > 0 && (
+                        <div className="flex justify-between">
+                            <span>Kembali</span>
+                            <span>{formatPrice(change)}</span>
+                        </div>
+                    )}
+                </>
             ) : (
                 <>
                     <div className="flex justify-between">

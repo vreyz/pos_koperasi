@@ -114,7 +114,7 @@ class CashierShiftService
                 ->where('payment_method', 'split')
                 ->where('payment_status', 'paid'))
             ->where('method', TransactionTender::METHOD_CASH)
-            ->sum('cash_received');
+            ->sum('amount'); // bukan uang diterima: kembaliannya keluar lagi dari laci
 
         $cashSalesTotal += $splitCashTenderTotal;
 

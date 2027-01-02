@@ -704,11 +704,11 @@ export default function Index({
         // Split payment validation
         if (splitMode) {
             if (payLater) {
-                toast.error("Pembayaran split tidak berlaku untuk nota barang");
+                toast.error("Bayar campuran tidak berlaku untuk nota barang");
                 return;
             }
             if (activeSplitTenders.length < 2) {
-                toast.error("Split pembayaran memerlukan 2 metode");
+                toast.error("Bayar campuran memerlukan 2 cara bayar");
                 return;
             }
             if (splitRemaining !== 0) {
@@ -723,7 +723,7 @@ export default function Index({
                 (t) => t.method === "bank_transfer"
             );
             if (bankTender && !bankTender.bank_account_id) {
-                toast.error("Pilih rekening bank tujuan untuk tender transfer");
+                toast.error("Pilih rekening tujuan transfer");
                 return;
             }
             const cashTender = activeSplitTenders.find(
@@ -731,9 +731,9 @@ export default function Index({
             );
             if (
                 cashTender &&
-                Number(cashTender.cash_received || 0) < Number(cashTender.amount)
+                Number(cashTender.cash_received || cashTender.amount) < Number(cashTender.amount)
             ) {
-                toast.error("Uang tunai split kurang dari nominal tender");
+                toast.error("Uang diterima kurang dari bagian tunai");
                 return;
             }
         }
@@ -741,7 +741,7 @@ export default function Index({
         setIsSubmitting(true);
 
         if (!navigator.onLine && splitMode) {
-            toast.error("Split pembayaran tidak tersedia saat offline");
+            toast.error("Bayar campuran tidak tersedia saat offline");
             setIsSubmitting(false);
             return;
         }
@@ -1471,8 +1471,8 @@ export default function Index({
                                         }`}
                                     >
                                         {splitMode
-                                            ? "Batalkan Split Pembayaran"
-                                            : "Split Pembayaran (2 metode)"}
+                                            ? "Batalkan Bayar Campuran"
+                                            : "Bayar Campuran (2 cara bayar)"}
                                     </button>
                                 )}
                             </div>
@@ -1482,7 +1482,7 @@ export default function Index({
                                 <div className="space-y-3 rounded-2xl border border-primary-100 bg-primary-50/50 p-3 dark:border-primary-900/50 dark:bg-primary-950/20">
                                     <div className="flex items-center justify-between">
                                         <p className="text-sm font-semibold text-slate-800 dark:text-white">
-                                            Split Pembayaran
+                                            Bayar Campuran
                                         </p>
                                         <span
                                             className={`text-xs font-semibold ${
@@ -1514,7 +1514,7 @@ export default function Index({
                                                 <option value="">
                                                     Pilih metode...
                                                 </option>
-                                                {paymentOptions.map((option) => (
+                                                {paymentOptions.filter((option) => option.value !== "potong_gaji").map((option) => (
                                                     <option
                                                         key={option.value}
                                                         value={option.value}
@@ -1566,6 +1566,11 @@ export default function Index({
                                                     placeholder="Uang diterima (opsional)"
                                                     className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                                                 />
+                                            )}
+                                            {tender.method === "cash" && Number(tender.cash_received) > Number(tender.amount) && (
+                                                <p className="text-right text-xs font-semibold text-success-600 dark:text-success-400">
+                                                    Kembalian {formatPrice(tender.cash_received - tender.amount)}
+                                                </p>
                                             )}
                                             {tender.method === "bank_transfer" &&
                                                 bankAccounts.length > 0 && (
@@ -1970,8 +1975,7 @@ export default function Index({
                             </span>
                         </div>
 
-                        {paymentMethod === "cash" &&
-                            !payLater &&
+                        {isCashPayment &&
                             cash >= payable &&
                             payable > 0 && (
                                 <div className="flex justify-between items-center mb-3 p-2 rounded-lg bg-success-50 dark:bg-success-950/30">

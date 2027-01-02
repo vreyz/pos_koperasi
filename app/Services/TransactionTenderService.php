@@ -6,6 +6,7 @@ use App\Models\BankAccount;
 use App\Models\Outlet;
 use App\Models\PaymentSetting;
 use App\Models\TransactionTender;
+use App\Services\Cooperative\PayrollReceivableService;
 use Illuminate\Validation\ValidationException;
 
 class TransactionTenderService
@@ -16,6 +17,7 @@ class TransactionTenderService
         TransactionTender::METHOD_MIDTRANS,
         TransactionTender::METHOD_XENDIT,
         TransactionTender::METHOD_QRIS,
+        ...PayrollReceivableService::MANUAL_PAID,
     ];
 
     public const GATEWAY_METHODS = [
@@ -87,7 +89,7 @@ class TransactionTenderService
 
                 if ($cashReceived < $amount) {
                     throw ValidationException::withMessages([
-                        "tenders.{$index}.cash_received" => 'Uang tunai kurang dari nominal tender.',
+                        "tenders.{$index}.cash_received" => 'Uang diterima kurang dari bagian tunai.',
                     ]);
                 }
 
@@ -122,10 +124,10 @@ class TransactionTenderService
                 'cash_received' => $cashReceived,
                 'change' => $change,
                 'bank_account_id' => $bankAccountId,
-                'payment_status' => $method === TransactionTender::METHOD_CASH
-                || $method === TransactionTender::METHOD_BANK_TRANSFER
-                    ? TransactionTender::STATUS_PAID
-                    : TransactionTender::STATUS_PENDING,
+                // Selain payment gateway, kasir menerima uangnya langsung.
+                'payment_status' => in_array($method, self::GATEWAY_METHODS, true)
+                    ? TransactionTender::STATUS_PENDING
+                    : TransactionTender::STATUS_PAID,
             ];
         }
 

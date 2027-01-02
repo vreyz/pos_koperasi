@@ -43,6 +43,36 @@ class SplitPaymentTest extends TestCase
         $this->assertSame(5000, $transaction->tenders[1]->amount);
     }
 
+    public function test_cash_and_qris_split_is_paid_and_counted_in_the_right_drawer(): void
+    {
+        [$cashier] = $this->prepareCheckout();
+
+        // Dibayar Rp10.000: tunai 4.000 (uang 5.000, kembali 1.000) + QRIS 6.000.
+        $this->actingAs($cashier)->post(route('transactions.store'), ['tenders' => [
+            ['method' => 'cash', 'amount' => 4000, 'cash_received' => 5000],
+            ['method' => 'qris_manual', 'amount' => 6000],
+        ]])->assertSessionHasNoErrors()->assertRedirect();
+
+        $transaction = Transaction::latest('id')->first();
+        $this->assertSame(['split', 'paid', 1000], [$transaction->payment_method, $transaction->payment_status, $transaction->change]);
+        $this->assertSame(['paid', 'paid'], $transaction->tenders->pluck('payment_status')->all());
+
+        $service = app(CashierShiftService::class);
+        $summary = $service->calculateSummary($service->getActiveShiftForUser($cashier->id));
+        $this->assertSame([4000, 6000, 6000], [$summary['expected_cash'], $summary['expected_gopay'], $summary['non_cash_sales_total']]);
+    }
+
+    public function test_split_rejects_payroll_deduction(): void
+    {
+        [$cashier] = $this->prepareCheckout();
+
+        $this->actingAs($cashier)->post(route('transactions.store'), ['tenders' => [
+            ['method' => 'cash', 'amount' => 4000],
+            ['method' => 'potong_gaji', 'amount' => 6000],
+        ]])->assertSessionHasErrors('tenders.1.method');
+        $this->assertSame(0, Transaction::count());
+    }
+
     public function test_web_checkout_rejects_tenders_above_two_rows(): void
     {
         [$cashier, $product, $bankAccount] = $this->prepareCheckout();
