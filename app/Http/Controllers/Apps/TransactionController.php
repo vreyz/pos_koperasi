@@ -73,8 +73,8 @@ class TransactionController extends Controller
             ->get(['id', 'name', 'no_telp', 'member_code', 'is_loyalty_member', 'loyalty_tier', 'loyalty_points']);
 
         // get products with stock > 0 in active warehouse (barang kantin selalu ada)
-        $products = Product::with(['units'])
-            ->select('id', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin')
+        $products = Product::with(['units', 'category:id,name'])
+            ->select('id', 'category_id', 'image', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin')
             ->sellable($warehouseId)
             ->orderBy('title')
             ->get();
@@ -83,7 +83,8 @@ class TransactionController extends Controller
             $pricing = $pricingBadges->get($product->id);
 
             return [
-                ...$product->only(['id', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin']),
+                ...$product->only(['id', 'image', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin']),
+                'category' => $product->category?->name,
                 'units' => $product->units->map(fn ($u) => [
                     'unit_id' => $u->id,
                     'code' => $u->code,

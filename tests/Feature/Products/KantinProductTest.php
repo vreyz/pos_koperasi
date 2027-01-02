@@ -89,7 +89,8 @@ class KantinProductTest extends TestCase
         app(CashierShiftService::class)->openShift($this->user, $this->user, 0, null, $this->toko->id);
 
         $this->actingAs($this->user)->get(route('transactions.index'))->assertInertia(fn (Assert $page) => $page
-            ->has('products', 2)->where('products.0.title', 'Barang NASI')->where('products.0.is_kantin', true));
+            ->has('products', 2)->where('products.0.title', 'Barang NASI')->where('products.0.is_kantin', true)
+            ->where('products.0.category', $nasi->category?->name)->has('products.0.image'));
         $this->post(route('transactions.addToCart'), ['product_id' => $habis->id, 'sell_price' => 3000, 'qty' => 1])->assertSessionHas('error');
         $this->post(route('transactions.addToCart'), ['product_id' => $nasi->id, 'sell_price' => 10000, 'qty' => 2])->assertSessionMissing('error');
         $this->post(route('transactions.addToCart'), ['product_id' => $susu->id, 'sell_price' => 3000, 'qty' => 1])->assertSessionMissing('error');

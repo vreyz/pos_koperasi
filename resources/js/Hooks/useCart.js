@@ -55,17 +55,17 @@ export default function useCart(initial, pricingParams, onError) {
     // Baris dikenali dari barangnya, karena nomor baris baru diketahui setelah server menjawab.
     const rowId = (productId) => server.current.items.find((item) => item.product_id === productId)?.id;
 
-    const add = (product, unit = null) => {
+    const add = (product, unit = null, qty = 1) => {
         setCart((now) => {
             const row = now.items.find((item) => item.product_id === product.id);
             const unitPrice = Number(unit?.sell_price ?? product.sell_price ?? 0);
             const items = row
                 ? now.items.map((item) =>
-                      item === row ? { ...item, qty: item.qty + 1, price: (item.price / item.qty) * (item.qty + 1) } : item
+                      item === row ? { ...item, qty: item.qty + qty, price: (item.price / item.qty) * (item.qty + qty) } : item
                   )
                 : [
                       ...now.items,
-                      { id: `tmp-${product.id}`, product_id: product.id, title: product.title, unit_code: unit?.code, qty: 1, price: unitPrice },
+                      { id: `tmp-${product.id}`, product_id: product.id, title: product.title, unit_code: unit?.code, qty, price: unitPrice * qty },
                   ];
             return { ...now, items };
         });
@@ -73,7 +73,7 @@ export default function useCart(initial, pricingParams, onError) {
             axios.post(route("transactions.addToCart"), {
                 ...params.current,
                 product_id: product.id,
-                qty: 1,
+                qty,
                 unit_id: unit?.unit_id,
             })
         );

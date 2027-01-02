@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Head, router, usePage } from "@inertiajs/react";
 import toast from "react-hot-toast";
-import { IconCamera, IconChevronLeft, IconPlayerPause, IconPrinter, IconToolsKitchen2 } from "@tabler/icons-react";
+import { IconCamera, IconChevronLeft, IconLayoutGrid, IconPlayerPause, IconPrinter, IconToolsKitchen2 } from "@tabler/icons-react";
 import POSLayout from "@/Layouts/POSLayout";
 import { rupiah, useFlashToasts } from "@/Components/Cooperative/ui";
 import { longDate } from "@/Components/Cooperative/InvoiceSheet";
@@ -11,6 +11,7 @@ import CustomerSelect from "@/Components/POS/CustomerSelect";
 import HeldTransactions from "@/Components/POS/HeldTransactions";
 import KantinMenu from "@/Components/POS/KantinMenu";
 import OpenCashier from "@/Components/POS/OpenCashier";
+import ProductPicker from "@/Components/POS/ProductPicker";
 import ProductSearch, { useProductIndex } from "@/Components/POS/ProductSearch";
 import ShoppingTable from "@/Components/POS/ShoppingTable";
 import SplitTenders from "@/Components/POS/SplitTenders";
@@ -76,7 +77,7 @@ function Cashier({
     const [selected, setSelected] = useState(null); // barang yang disorot di tabel
     const [showOthers, setShowOthers] = useState(false);
     const [customerOpen, setCustomerOpen] = useState(false);
-    const [dialog, setDialog] = useState(null); // "kantin" | "held" | "camera"
+    const [dialog, setDialog] = useState(null); // "products" | "kantin" | "held" | "camera"
     const [paying, setPaying] = useState(false); // layar HP: tampilan barang atau pembayaran
     const [lastScan, setLastScan] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -125,9 +126,9 @@ function Cashier({
     const index = useProductIndex(products);
     const kantinProducts = useMemo(() => products.filter((product) => product.is_kantin), [products]);
 
-    const addProduct = (product, unit = null) => {
+    const addProduct = (product, unit = null, qty = 1) => {
         setSelected(product.id);
-        cart.add(product, unit);
+        cart.add(product, unit, qty);
     };
     const unknownCode = (code) => {
         setLastScan(`Tidak ditemukan: ${code}`);
@@ -358,6 +359,7 @@ function Cashier({
                 F1: () => { setDialog(null); setPaying(false); setTimeout(() => searchRef.current?.focus()); },
                 F2: editQty,
                 F3: () => { setPaying(true); setCustomerOpen(true); },
+                F4: () => setDialog("products"),
                 F6: holdCart,
                 F7: () => setDialog("held"),
                 F8: () => kantinProducts.length && setDialog(dialog === "kantin" ? null : "kantin"),
@@ -365,8 +367,9 @@ function Cashier({
             };
             if (actions[event.key]) {
                 event.preventDefault();
-                if (!event.repeat) actions[event.key]();
-            } else if (event.key === "Delete" && event.target === document.body && selected) {
+                // Selama Daftar Barang terbuka tombol cepat diam: pilihannya belum masuk belanja.
+                if (!event.repeat && dialog !== "products") actions[event.key]();
+            } else if (dialog !== "products" && event.key === "Delete" && event.target === document.body && selected) {
                 removeRow(selected);
             }
         };
@@ -402,6 +405,10 @@ function Cashier({
                             <ProductSearch index={index} inputRef={searchRef} onPick={addProduct} onUnknown={unknownCode} onMoveRow={moveRow} onDeleteRow={() => selected && removeRow(selected)} />
                             <button type="button" onClick={() => { setLastScan(""); setDialog("camera"); }} aria-label="Scan dengan kamera" title="Scan barcode atau QR dengan kamera" className={`${side} lg:hidden`}>
                                 <IconCamera size={20} />
+                            </button>
+                            <button type="button" onClick={() => setDialog("products")} aria-label="Daftar Barang" className={side}>
+                                <IconLayoutGrid size={18} />
+                                <span className="hidden sm:inline">Daftar Barang</span>
                             </button>
                             {kantinProducts.length > 0 && (
                                 <button type="button" onClick={() => setDialog("kantin")} className={side}>
@@ -618,6 +625,7 @@ function Cashier({
                     {[
                         ["F2", "Jumlah", editQty],
                         ["Del", "Hapus", () => selected && removeRow(selected)],
+                        ["F4", "Daftar Barang", () => setDialog("products")],
                         ["F6", "Tahan", holdCart],
                         ["F7", `Daftar Tahan${held.length ? ` (${held.length})` : ""}`, () => setDialog("held")],
                         ...(kantinProducts.length ? [["F8", "Menu Kantin", () => setDialog("kantin")]] : []),
@@ -630,6 +638,7 @@ function Cashier({
                 </div>
             </div>
 
+            {dialog === "products" && <ProductPicker index={index} items={items} onAdd={(picks) => picks.forEach(({ choice, qty }) => addProduct(choice.product, choice.unit, qty))} onClose={closeDialog} />}
             {dialog === "kantin" && <KantinMenu products={kantinProducts} items={items} onPick={(product) => addProduct(product)} onClose={closeDialog} />}
             {dialog === "held" && <HeldTransactions held={held} hasActiveCart={items.length > 0} onResume={resumeCart} onDelete={cart.clearHold} onClose={closeDialog} />}
             {dialog === "camera" && (
