@@ -266,10 +266,12 @@ class FinancingTest extends TestCase
         $goods = Financing::where('type', 'barang')->firstOrFail();
         $this->assertSame([742500, 148500, 12, 2], [$goods->margin_amount, $goods->admin_fee, $goods->tenor, $goods->installments()->whereNotNull('paid_at')->count()]);
 
-        // Impor ulang file yang sama: tidak dobel.
+        // Impor ulang file yang sama: tidak dobel, dan nomor yang diisi di aplikasi tidak terhapus.
+        $nanoLoan->update(['number' => '01/KOP/FPD/I/2025']);
         $response = $this->actingAs($user)->post(route('financing.import.preview'), ['file' => $this->upload($path)]);
         parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
         $commit();
         $this->assertSame(3, Financing::count());
+        $this->assertSame('01/KOP/FPD/I/2025', $nanoLoan->fresh()->number);
     }
 }

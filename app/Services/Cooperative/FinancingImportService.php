@@ -184,8 +184,9 @@ class FinancingImportService
                     ->first();
 
                 if ($existing) {
+                    // Berkas tanpa nomor tidak menghapus nomor yang sudah ada.
                     // File LK tidak memuat biaya formulir (diisi dari daftar pencairan); file unduhan aplikasi memuatnya.
-                    $existing->update(collect($attributes)->except(['status', 'created_by', ...(($row['kind'] ?? null) === 'app' ? [] : ['admin_fee'])])->all());
+                    $existing->update(collect($attributes)->except(['status', 'created_by', ...(empty($row['number']) ? ['number'] : []), ...(($row['kind'] ?? null) === 'app' ? [] : ['admin_fee'])])->all());
                     $alreadyPaid = $existing->installments()->whereNotNull('paid_at')->count();
                     if ($row['paid'] > $alreadyPaid) {
                         $existing->installments()->whereNull('paid_at')->orderBy('seq')->limit($row['paid'] - $alreadyPaid)->get()
