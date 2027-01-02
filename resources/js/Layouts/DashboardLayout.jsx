@@ -1,4 +1,5 @@
 import DownloadList from "@/Components/DownloadList";
+import Letterhead from "@/Components/Cooperative/Letterhead";
 import React, { useEffect, useState } from "react";
 import { usePage } from "@inertiajs/react";
 import Sidebar from "@/Components/Dashboard/Sidebar";
@@ -57,7 +58,7 @@ export default function AppLayout({ children }) {
         auth?.super === true && securityWarnings.length > 0;
 
     return (
-        <div className="flex h-screen overflow-hidden bg-slate-100 dark:bg-slate-950 transition-colors duration-200">
+        <div className="app-shell flex h-screen overflow-hidden bg-slate-100 dark:bg-slate-950 transition-colors duration-200">
             <Sidebar sidebarOpen={sidebarOpen} />
             {/* Mobile overlay */}
             <div
@@ -66,7 +67,7 @@ export default function AppLayout({ children }) {
                 }`}
                 onClick={() => setSidebarOpen(false)}
             />
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="app-main flex min-w-0 flex-1 flex-col overflow-hidden">
                 <Navbar
                     toggleSidebar={toggleSidebar}
                     themeSwitcher={themeSwitcher}
@@ -104,6 +105,8 @@ export default function AppLayout({ children }) {
                                 },
                             }}
                         />
+                        {/* Kop surat hanya muncul di kertas saat halaman dicetak */}
+                        <Letterhead className="hidden print:block" />
                         <DownloadList />
                         {children}
                     </div>

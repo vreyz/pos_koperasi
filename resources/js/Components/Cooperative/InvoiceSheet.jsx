@@ -1,9 +1,10 @@
 import React from "react";
 import { Head } from "@inertiajs/react";
+import Letterhead from "@/Components/Cooperative/Letterhead";
 
 /*
  * Lembar cetak A4 untuk invoice kantin, instruksi pembayaran konsinyasi & purchase order (format koperasi):
- * nama koperasi, judul di tengah, KEPADA/NO/TGL, tabel rincian, jumlah, rekening tujuan, tanda tangan, pembagian lembar.
+ * kop surat, judul di tengah, KEPADA/NO/TGL, tabel rincian, jumlah, rekening tujuan, tanda tangan, pembagian lembar.
  */
 const CSS = `
 @page { size: A4; margin: 18mm; }
@@ -11,7 +12,6 @@ const CSS = `
   font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.35; color: #000; }
 .iv-sheet * { box-sizing: border-box; }
 .iv-sheet p { margin: 0; }
-.iv-coop { font-weight: bold; font-size: 12pt; }
 .iv-title { text-align: center; font-weight: bold; font-size: 13pt; margin: 6mm 0 5mm; letter-spacing: 0.5pt; }
 .iv-fields td { padding: 0.5mm 0; vertical-align: top; }
 .iv-fields td.l { width: 32mm; } .iv-fields td.c { width: 5mm; }
@@ -42,7 +42,7 @@ export default function InvoiceSheet({ title, coop = {}, number, date, children,
                 <button onClick={() => window.print()} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white">Cetak / simpan PDF</button>
             </div>
             <div className="iv-sheet">
-                <p className="iv-coop">{(coop.name || "KOPERASI").toUpperCase()}</p>
+                <Letterhead />
                 <p className="iv-title">{title}</p>
                 <table className="iv-fields">
                     <tbody>

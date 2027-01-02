@@ -29,6 +29,18 @@ export const ThemeSwitcherProvider = ({ children }) => {
         localStorage.setItem('darkMode', darkMode);
     }, [darkMode]);
 
+    // Di kertas selalu tampilan terang; setelah mencetak kembali ke pilihan pengguna.
+    useEffect(() => {
+        const before = () => document.body.classList.remove('dark');
+        const after = () => document.body.classList.toggle('dark', darkMode);
+        window.addEventListener('beforeprint', before);
+        window.addEventListener('afterprint', after);
+        return () => {
+            window.removeEventListener('beforeprint', before);
+            window.removeEventListener('afterprint', after);
+        };
+    }, [darkMode]);
+
     const themeSwitcher = () => setDarkMode(!darkMode);
 
     return (

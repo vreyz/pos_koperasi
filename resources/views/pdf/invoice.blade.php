@@ -163,30 +163,9 @@
 </head>
 
 <body>
+    @include('pdf._kop')
     <table class="header" style="width:100%; table-layout:fixed;">
-        <td style="width:60%; vertical-align:top;">
-            <div class="store">
-                <div class="logo" style="width:60px;height:60px;">
-                    @if ($store['logo_data'])
-                        <img src="{{ $store['logo_data'] }}" alt="{{ $store['name'] }}">
-                    @elseif($store['logo'])
-                        <img src="{{ $store['logo'] }}" alt="{{ $store['name'] }}">
-                    @else
-                        <strong>{{ substr($store['name'], 0, 2) }}</strong>
-                    @endif
-                </div>
-                <div>
-                    <h2 style="margin:0;">{{ $store['name'] }}</h2>
-                    @if ($store['address'])
-                        <div style="font-size:12px;color:#475569; margin-top:2px;">{{ $store['address'] }}</div>
-                    @endif
-                    <div style="font-size:12px;color:#475569; margin-top:2px;">
-                        {{ $store['phone'] ? 'Telp: ' . $store['phone'] . ' • ' : '' }}{{ $store['email'] }}
-                    </div>
-                </div>
-            </div>
-        </td>
-        <td style="width:40%; vertical-align:middle; text-align:right;">
+        <td style="vertical-align:middle; text-align:right;">
             <div class="badge">INVOICE</div>
             <div style="font-size:25px;font-weight:700; margin-top:8px;">{{ $transaction->invoice }}</div>
             <div style="font-size:12px;color:#475569; margin-top:6px;">

@@ -132,3 +132,18 @@
         & + * > .table-box { border-top-width: 1px; border-top-left-radius: 0.5rem; border-top-right-radius: 0.5rem; }
     }
 }
+
+/*
+ * Saat halaman dicetak: hanya isi yang ikut ke kertas (tanpa menu samping, baris atas, dan baris halaman),
+ * dan seluruh isi tercetak, tidak terpotong setinggi layar.
+ */
+@media print {
+    .app-shell > :not(.app-main), .app-main > :not(main) { display: none !important; }
+    .app-shell, .app-main, .app-main > main { display: block; height: auto; overflow: visible; background: none; }
+    body { background: #fff !important; }
+    .app-main .page-body { padding: 0; zoom: 0.72; }
+    .app-main .letterhead { zoom: 1.39; }
+    .app-main .overflow-x-auto { overflow: visible; }
+    .app-main thead, .app-main [data-sticky-bar] { position: static !important; transform: none !important; box-shadow: none; }
+    .app-main tr { break-inside: avoid; }
+}

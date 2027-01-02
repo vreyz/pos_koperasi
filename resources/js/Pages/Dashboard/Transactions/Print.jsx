@@ -1,3 +1,4 @@
+import Letterhead from "@/Components/Cooperative/Letterhead";
 import React, { useEffect, useMemo, useState } from "react";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
@@ -310,7 +311,7 @@ export default function Print({ transaction }) {
         <>
             <Head title="Invoice Penjualan" />
 
-            <div className="min-h-screen bg-slate-100 dark:bg-slate-950 py-8 px-4 print:bg-white print:p-0">
+            <div className="min-h-screen bg-slate-100 dark:bg-slate-950 py-8 px-4 print:min-h-0 print:bg-white print:p-0">
                 <div className="max-w-4xl mx-auto space-y-6">
                     {/* Action Bar */}
                     <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
@@ -531,71 +532,14 @@ export default function Print({ transaction }) {
                     {/* Invoice View */}
                     {printMode === "invoice" && (
                         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xl print:shadow-none print:border-slate-300">
-                            {/* Header */}
-                            <div className="bg-gradient-to-r from-primary-500 to-primary-700 px-4 sm:px-6 py-5 sm:py-6 text-white print:bg-slate-100 print:text-slate-900">
-                                <div className="flex flex-col items-center text-center gap-4 sm:gap-5 sm:grid sm:grid-cols-[1.4fr,1fr] sm:text-left sm:items-start">
-                                    <div className="flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3 min-w-0">
-                                        <div className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center p-1 flex-shrink-0">
-                                            {store.logo ? (
-                                                <img
-                                                    src={store.logo}
-                                                    alt={store.name}
-                                                    className="max-w-full max-h-full object-contain"
-                                                />
-                                            ) : (
-                                                <span className="text-lg font-bold text-white print:text-slate-800">
-                                                    {store.name.charAt(0)}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="text-white print:text-slate-800 space-y-1 min-w-0 text-center sm:text-left">
-                                            <p className="text-base sm:text-lg font-bold leading-tight">
-                                                {store.name}
-                                            </p>
-                                            {store.address && (
-                                                <p className="text-[11px] sm:text-xs opacity-90 leading-snug break-words">
-                                                    {store.address}
-                                                </p>
-                                            )}
-                                            {(store.phone ||
-                                                store.email ||
-                                                store.website) && (
-                                                <p className="text-[11px] sm:text-xs opacity-90 space-x-2 leading-snug flex flex-wrap justify-center sm:justify-start gap-x-2 gap-y-1">
-                                                    {store.phone && (
-                                                        <span>
-                                                            Telp: {store.phone}
-                                                        </span>
-                                                    )}
-                                                    {store.email && (
-                                                        <span>
-                                                            Email: {store.email}
-                                                        </span>
-                                                    )}
-                                                    {store.website && (
-                                                        <span>{store.website}</span>
-                                                    )}
-                                                </p>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="text-center sm:text-right">
-                                        <div className="inline-flex flex-col items-center sm:items-end bg-white/5 print:bg-transparent rounded-xl px-3 py-2 sm:px-4 sm:py-3 min-w-[180px] sm:min-w-[200px]">
-                                            <div className="flex items-center gap-2 mb-1 justify-center sm:justify-end">
-                                                <IconReceipt size={20} className="sm:w-6 sm:h-6" />
-                                                <span className="text-xs sm:text-sm font-medium opacity-90 print:opacity-100">
-                                                    INVOICE
-                                                </span>
-                                            </div>
-                                            <p className="text-lg sm:text-2xl font-bold leading-tight">
-                                                {transaction.invoice}
-                                            </p>
-                                            <p className="text-xs sm:text-sm opacity-80 print:opacity-100 mt-1">
-                                                {formatDateTime(
-                                                    transaction.created_at
-                                                )}
-                                            </p>
-                                        </div>
+                            {/* Kop surat */}
+                            <div className="light-surface bg-white px-4 pt-5 text-black sm:px-6">
+                                <Letterhead style={{ marginBottom: "3mm" }} />
+                                <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 pb-4">
+                                    <p className="text-xl font-bold tracking-wide">INVOICE</p>
+                                    <div className="text-right">
+                                        <p className="text-base font-bold leading-tight">{transaction.invoice}</p>
+                                        <p className="text-sm">{formatDateTime(transaction.created_at)}</p>
                                     </div>
                                 </div>
                             </div>

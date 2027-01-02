@@ -11,6 +11,7 @@ use App\Models\Warehouse;
 use App\Services\DocumentNumber;
 use App\Services\OutletAccessService;
 use App\Services\ThermalPrintService;
+use App\Support\Letterhead;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Picqer\Barcode\BarcodeGeneratorPNG;
@@ -59,6 +60,7 @@ class DocumentController extends Controller
             'name' => Setting::getForOutlet('store_name', $outlet, 'Toko Anda'),
             'logo' => $logo,
             'logo_data' => $logoData,
+            'logos' => Letterhead::embeddedLogos($outlet),
             'address' => Setting::getForOutlet('store_address', $outlet, ''),
             'phone' => Setting::getForOutlet('store_phone', $outlet, ''),
             'email' => Setting::getForOutlet('store_email', $outlet, ''),

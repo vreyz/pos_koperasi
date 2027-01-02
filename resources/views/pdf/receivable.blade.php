@@ -4,16 +4,11 @@
     <meta charset="UTF-8">
     <style>
         @page { margin: 10mm; }
-        body { font-family: 'Inter', 'Helvetica', 'Arial', sans-serif; margin:0; background:#f8fafc; color:#0f172a; }
-        .sheet { max-width: 900px; margin: 0 auto; background:white; border:1px solid #e2e8f0; border-radius:14px; padding:18px 20px; }
+        body { font-family: 'Inter', 'Helvetica', 'Arial', sans-serif; margin:0; background:#fff; color:#0f172a; }
+        .sheet { max-width: 900px; margin: 0 auto; background:white; padding:0; }
         .header { display:flex; justify-content: space-between; align-items: flex-start; gap:16px; border-bottom:1px solid #e2e8f0; padding-bottom:12px; }
-        .store { display:flex; gap:12px; align-items:center; flex:1; min-width:0; }
-        .logo { width:52px; height:52px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
-        .logo img { max-width:100%; max-height:100%; object-fit:contain; }
-        .store-info { line-height:1.4; }
-        .store-name { font-weight:700; font-size:17px; }
         .muted { color:#475569; font-size:12px; }
-        .badge { padding:4px 10px; border-radius:999px; background:#e0f2fe; color:#0284c7; font-weight:700; font-size:12px; text-align:right; }
+        .badge { display:inline-block; padding:4px 10px; border-radius:999px; background:#e0f2fe; color:#0284c7; font-weight:700; font-size:12px; text-align:right; }
         .doc { text-align:right; min-width:180px; }
         .doc-number { font-size:17px; font-weight:800; margin:4px 0; }
         .section { border:1px solid #e2e8f0; border-radius:12px; padding:12px; margin-top:12px; }
@@ -29,26 +24,13 @@
         th { color:#64748b; text-transform: uppercase; letter-spacing:0.4px; font-size:11px; border-bottom:1px solid #e2e8f0; }
         tr + tr td { border-top:1px solid #e2e8f0; }
         .footer { margin-top:14px; display:flex; justify-content: space-between; align-items:center; gap:10px; }
-        .barcode img { height: 42px; }
+        .barcode img { height: 34px; max-width: 220px; }
     </style>
 </head>
 <body>
     <div class="sheet">
+        @include('pdf._kop', ['logoHeight' => 46, 'nameSize' => 16])
         <div class="header">
-            <div class="store">
-                <div class="logo">
-                    @if($store['logo'])
-                        <img src="{{ $store['logo'] }}" alt="{{ $store['name'] }}">
-                    @else
-                        <strong>{{ substr($store['name'],0,2) }}</strong>
-                    @endif
-                </div>
-                <div class="store-info">
-                    <div class="store-name">{{ $store['name'] }}</div>
-                    @if($store['address'])<div class="muted">{{ $store['address'] }}</div>@endif
-                    <div class="muted">{{ $store['phone'] ? 'Telp: '.$store['phone'].' • ' : '' }}{{ $store['email'] }}</div>
-                </div>
-            </div>
             <div class="doc">
                 <div class="badge">Nota Barang</div>
                 <div class="doc-number">{{ $receivable->invoice }}</div>

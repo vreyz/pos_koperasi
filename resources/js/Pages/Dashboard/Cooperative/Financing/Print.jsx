@@ -1,5 +1,6 @@
 import React from "react";
 import { Head } from "@inertiajs/react";
+import Letterhead from "@/Components/Cooperative/Letterhead";
 
 /*
  * Formulir cetak pembiayaan (A4). Ukuran & jarak memakai CSS sendiri (mm/pt) di bawah, bukan kelas spasi Tailwind,
@@ -84,6 +85,7 @@ function Header({ title, number, code, appliedAt }) {
     const d = appliedAt ? new Date(appliedAt) : new Date();
     return (
         <>
+            <Letterhead style={{ marginBottom: "3mm" }} />
             <p className="fp-title">{title}</p>
             <p className="fp-center">
                 Nomor : {number || <><span className="fp-blank s" />/KOP/{code}/{ROMAN[d.getMonth()]}/{d.getFullYear()}</>}
@@ -140,7 +142,7 @@ function Signatures({ f, settings }) {
                 <p>NIP <span className="fp-blank s" /></p>
             </div>
             <div>
-                <p className="fp-nowrap">{settings.coop_city}, {f?.applied_at ? longDate(f.applied_at) : <span className="fp-blank s" />}</p>
+                <p className="fp-nowrap">{settings.coop_city && `${settings.coop_city}, `}{f?.applied_at ? longDate(f.applied_at) : <span className="fp-blank s" />}</p>
                 <p>&nbsp;</p>
                 <p>Pemohon,</p>
                 <div className="fp-sign-space">Meterai Rp10.000</div>
@@ -324,8 +326,8 @@ function Disbursement({ f, settings }) {
     const kind = f.type === "barang" ? "Pembiayaan Barang" : "Pembiayaan Dana";
     return (
         <section className="fp-sheet">
+            <Letterhead />
             <p className="fp-title">BUKTI PENCAIRAN {f.type === "barang" ? "PEMBIAYAAN BARANG" : "DANA"}</p>
-            <p className="fp-center">{settings.coop_name}</p>
             <div className="fp-gap" />
             <Fields
                 rows={[
@@ -350,7 +352,7 @@ function Disbursement({ f, settings }) {
                     <p className="fp-sign-name"><V v={f.approved_signer || f.approver?.name || settings.coop_chair} /></p>
                 </div>
                 <div>
-                    <p>{settings.coop_city}, {longDate(f.disbursed_at)}</p>
+                    <p>{settings.coop_city && `${settings.coop_city}, `}{longDate(f.disbursed_at)}</p>
                     <p>Penerima,</p>
                     <p>&nbsp;</p>
                     <div className="fp-sign-space" />

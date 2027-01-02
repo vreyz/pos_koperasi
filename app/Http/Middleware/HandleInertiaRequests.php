@@ -17,6 +17,7 @@ use App\Services\ListExport;
 use App\Services\OutletAccessService;
 use App\Services\PayableAgingService;
 use App\Services\ReceivableService;
+use App\Support\Letterhead;
 use App\Support\ProductionSecurityBaseline;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -305,6 +306,7 @@ class HandleInertiaRequests extends Middleware
                 'email' => Setting::getForOutlet('store_email', $outlet, ''),
                 'website' => Setting::getForOutlet('store_website', $outlet, ''),
                 'city' => Setting::getForOutlet('store_city', $outlet, ''),
+                'letterhead' => Letterhead::data(),
             ];
 
             $printerSettings = [

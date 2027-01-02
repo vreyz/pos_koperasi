@@ -124,7 +124,7 @@ export default function Kantin({ year, opening, months, payments, month, daily =
                         <p className="p-3 text-sm text-slate-500">Belum ada transfer di tahun ini.</p>
                     )}
                 </Panel>
-                <Panel title="Cara kerja">
+                <Panel title="Cara kerja" className="print:hidden">
                     <ul className="list-disc space-y-1 p-3 pl-7 text-sm text-slate-600 dark:text-slate-300">
                         <li>
                             Outlet kantin:{" "}
@@ -265,7 +265,7 @@ function KantinInvoices({ invoices, nextNumber, last, today, signers, share, aut
     };
 
     return (
-        <Panel className="mb-4" title="Invoice kantin (beberapa hari sekaligus atau dengan potongan)">
+        <Panel className="mb-4 print:hidden" title="Invoice kantin (beberapa hari sekaligus atau dengan potongan)">
             {canMake && <form className="grid gap-3 p-3 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); form.post(route("accounting.kantin.invoices.store"), { preserveScroll: true }); }}>
                 <Field label="Tanggal invoice"><input type="date" className={inputClass} value={d.date} onChange={(e) => setDate(e.target.value)} /></Field>
                 <Field label="Nomor" error={form.errors.number} hint="Urut per tahun; boleh diubah"><input className={inputClass} value={d.number} onChange={(e) => form.setData("number", e.target.value)} /></Field>

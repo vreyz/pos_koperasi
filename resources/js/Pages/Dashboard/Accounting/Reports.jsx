@@ -178,7 +178,7 @@ export default function Reports({ filters, balance, balancePrior, income, equity
             </div>
             <Panel>
                 <div className="px-4 pt-4 text-center">
-                    <p className="text-sm font-semibold uppercase tracking-wide">{store}</p>
+                    <p className="text-sm font-semibold uppercase tracking-wide print:hidden">{store}</p>
                     <p className="text-lg font-bold">{title}</p>
                     {tab !== "neraca" && <p className="text-sm text-slate-500">{fmtDate(filters.from)} s.d. {fmtDate(filters.to)}</p>}
                 </div>

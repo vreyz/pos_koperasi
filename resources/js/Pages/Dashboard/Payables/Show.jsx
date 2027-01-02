@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
+import Letterhead from "@/Components/Cooperative/Letterhead";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import {
     IconArrowLeft,
@@ -29,7 +30,7 @@ import { useAuthorization } from "@/Utils/authorization";
     };
 
 export default function PayableShow({ payable, bankAccounts = [] }) {
-    const { flash, storeProfile } = usePage().props;
+    const { flash } = usePage().props;
     const { can } = useAuthorization();
     const [showForm, setShowForm] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
@@ -375,30 +376,9 @@ export default function PayableShow({ payable, bankAccounts = [] }) {
                         </div>
                         <div className="p-6 bg-slate-50 dark:bg-slate-900">
                     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 print-area">
+                                    <Letterhead />
                         <div className="flex items-start justify-between gap-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-12 h-12 border border-slate-200 rounded-md flex items-center justify-center overflow-hidden">
-                                            {storeProfile?.logo ? (
-                                                <img
-                                                    src={storeProfile.logo}
-                                                    alt={storeProfile.name}
-                                                    className="max-w-full max-h-full object-contain"
-                                                />
-                                            ) : (
-                                                <span className="font-bold text-primary-600">
-                                                    {storeProfile?.name?.[0] || "T"}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div>
-                                            <p className="text-lg font-bold text-slate-900 dark:text-white">
-                                                {storeProfile?.name}
-                                            </p>
-                                            {storeProfile?.address && (
-                                                <p className="text-xs text-slate-500">{storeProfile.address}</p>
-                                            )}
-                                        </div>
-                                    </div>
+                                    <div />
                                     <div className="text-right">
                                         <p className="text-xs text-slate-500">Dokumen</p>
                                 <p className="text-lg font-bold text-slate-900 dark:text-white">
