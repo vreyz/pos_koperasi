@@ -73,7 +73,7 @@ export const findActiveItem = (sections, url) => {
         .sort((a, b) => menuPath(b.href).length - menuPath(a.href).length)[0];
 };
 
-/** Menu samping, dikelompokkan menurut pekerjaan. Kelompok tanpa ikon selalu terbuka. */
+/** Menu samping, dikelompokkan menurut pekerjaan. Kelompok tanpa ikon selalu terbuka. `key` menentukan warnanya (menu-colors.css). */
 export default function Menu({ includeHidden = false } = {}) {
     const { t } = useTranslation();
     const { props } = usePage();
@@ -88,6 +88,7 @@ export default function Menu({ includeHidden = false } = {}) {
 
     const sections = [
         {
+            key: "home",
             title: t("sidebar.sections.home"),
             details: [
                 item(t("sidebar.items.dashboard"), route("dashboard"), IconLayout2, "dashboard-access"),
@@ -95,6 +96,7 @@ export default function Menu({ includeHidden = false } = {}) {
             ],
         },
         {
+            key: "shop",
             title: t("sidebar.sections.shop"),
             icon: <IconBuildingStore size={20} strokeWidth={1.5} />,
             details: [
@@ -113,6 +115,7 @@ export default function Menu({ includeHidden = false } = {}) {
             ],
         },
         {
+            key: "stock",
             title: t("sidebar.sections.stock"),
             icon: <IconBox size={20} strokeWidth={1.5} />,
             details: [
@@ -125,6 +128,7 @@ export default function Menu({ includeHidden = false } = {}) {
             ],
         },
         {
+            key: "purchasing",
             title: t("sidebar.sections.purchasing"),
             icon: <IconTruckDelivery size={20} strokeWidth={1.5} />,
             details: [
@@ -137,20 +141,36 @@ export default function Menu({ includeHidden = false } = {}) {
             ],
         },
         {
+            key: "cooperative",
             title: t("sidebar.sections.cooperative"),
-            icon: <IconPigMoney size={20} strokeWidth={1.5} />,
+            icon: <IconUsersGroup size={20} strokeWidth={1.5} />,
             details: [
                 item(t("sidebar.items.employees"), route("employees.index"), IconId, "employees-access"),
-                item(t("sidebar.items.nameLinks"), route("name-links.index"), IconLink, "employees-access"),
-                item(t("sidebar.items.savings"), route("savings.index"), IconPigMoney, "savings-access"),
-                item(t("sidebar.items.deductions"), route("deductions.index"), IconReceipt2, "deductions-access"),
-                item(t("sidebar.items.financingDana"), route("financing.index", "dana"), IconCash, "financing-access", { match: "/dashboard/financing-" }),
-                item(t("sidebar.items.financingBarang"), route("financing.index", "barang"), IconShoppingBag, "financing-access"),
                 item(t("sidebar.items.board"), route("board.index"), IconUsersGroup, "board-access"),
+            ],
+        },
+        {
+            key: "savingsShu",
+            title: t("sidebar.sections.savingsShu"),
+            icon: <IconPigMoney size={20} strokeWidth={1.5} />,
+            details: [
+                item(t("sidebar.items.savings"), route("savings.index"), IconPigMoney, "savings-access"),
+                item(t("sidebar.items.nameLinks"), route("name-links.index"), IconLink, "employees-access"),
                 item(t("sidebar.items.shu"), route("shu.index"), IconCoins, "shu-access"),
             ],
         },
         {
+            key: "financing",
+            title: t("sidebar.sections.financing"),
+            icon: <IconCash size={20} strokeWidth={1.5} />,
+            details: [
+                item(t("sidebar.items.financingDana"), route("financing.index", "dana"), IconCash, "financing-access", { match: "/dashboard/financing-" }),
+                item(t("sidebar.items.financingBarang"), route("financing.index", "barang"), IconShoppingBag, "financing-access"),
+                item(t("sidebar.items.deductions"), route("deductions.index"), IconReceipt2, "deductions-access"),
+            ],
+        },
+        {
+            key: "accounting",
             title: t("sidebar.sections.accounting"),
             icon: <IconBooks size={20} strokeWidth={1.5} />,
             details: [
@@ -159,13 +179,15 @@ export default function Menu({ includeHidden = false } = {}) {
                 item("Buku Besar", route("accounting.ledger"), IconBooks, "accounting-access"),
                 item("Neraca Saldo", route("accounting.trial-balance"), IconBooks, "accounting-access"),
                 item("Laporan Keuangan", route("accounting.reports"), IconBooks, "accounting-access"),
-                item("COA & Saldo Awal", route("accounting.accounts"), IconBooks, "accounting-access"),
+                item("COA & Pengaturan", route("accounting.accounts"), IconBooks, "accounting-access"),
+                item("Saldo Awal", route("accounting.opening"), IconBooks, "accounting-access"),
                 item(t("sidebar.items.salesReport"), route("reports.sales.index"), IconChartArrowsVertical, "reports-access"),
                 item(t("sidebar.items.profitReport"), route("reports.profits.index"), IconChartBarPopular, "profits-access"),
                 item(t("sidebar.items.advancedInsights"), route("reports.insights.index"), IconChartBar, "reports-access"),
             ],
         },
         {
+            key: "promo",
             title: t("sidebar.sections.promo"),
             icon: <IconUsers size={20} strokeWidth={1.5} />,
             details: [
@@ -180,6 +202,7 @@ export default function Menu({ includeHidden = false } = {}) {
             ],
         },
         {
+            key: "settings",
             title: t("sidebar.sections.settings"),
             icon: <IconSettings size={20} strokeWidth={1.5} />,
             details: [

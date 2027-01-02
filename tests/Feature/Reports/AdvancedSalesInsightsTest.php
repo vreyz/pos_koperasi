@@ -179,7 +179,7 @@ class AdvancedSalesInsightsTest extends TestCase
             'no_telp' => '62814444444',
             'address' => 'Jl. Repeat 1',
             'is_loyalty_member' => true,
-            'loyalty_tier' => 'gold',
+            'loyalty_tier' => 'anggota',
         ]);
         $singleCustomer = Customer::create([
             'name' => 'Single Customer',
@@ -269,7 +269,7 @@ class AdvancedSalesInsightsTest extends TestCase
             'no_telp' => '62817777777',
             'address' => 'Jl. Loyalty',
             'is_loyalty_member' => true,
-            'loyalty_tier' => 'gold',
+            'loyalty_tier' => 'anggota',
             'loyalty_points' => 120,
             'loyalty_total_spent' => 1_500_000,
             'loyalty_transaction_count' => 6,

@@ -86,26 +86,26 @@ export default function Sidebar({ sidebarOpen }) {
                     const open = !section.icon || openSection === section.title;
                     const current = section.details.includes(active);
                     return (
-                        <div key={section.title} className={section.icon ? "" : "mb-1 border-b border-white/10 pb-1"}>
+                        <div key={section.title} data-section={section.key} className={section.icon ? "" : "mb-1 border-b border-white/10 pb-1"}>
                             {section.icon && (
                                 <button
                                     type="button"
                                     onClick={() => setOpenSection(open ? null : section.title)}
                                     aria-expanded={open}
                                     title={section.title}
-                                    className={`flex w-full items-center gap-3 py-2.5 text-sm font-semibold transition-colors hover:bg-white/5 hover:text-white ${sidebarOpen ? "px-4" : "justify-center"} ${current || open ? "text-white" : "text-slate-300"}`}
+                                    className={`flex w-full items-center gap-3 py-1.5 text-sm font-semibold transition-colors hover:bg-white/5 hover:text-white ${sidebarOpen ? "px-4" : "justify-center"} ${current || open ? "text-white" : "text-slate-200"}`}
                                 >
-                                    <span className={current || open ? "text-accent-400" : "text-slate-400"}>{section.icon}</span>
+                                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${current || open ? "bg-menu text-primary-950" : "bg-menu/20 text-menu"}`}>{section.icon}</span>
                                     {sidebarOpen && (
                                         <>
-                                            <span className="truncate">{section.title}</span>
+                                            <span className="text-left leading-tight">{section.title}</span>
                                             <IconChevronDown size={16} className={`ml-auto shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
                                         </>
                                     )}
                                 </button>
                             )}
                             {open && (
-                                <div className={section.icon ? `bg-black/20 py-1 ${sidebarOpen ? "pl-3" : ""}` : ""}>
+                                <div className={section.icon && sidebarOpen ? "mb-2 ml-8 mr-2 mt-0.5 border-l-2 border-menu pl-1.5" : "px-2"}>
                                     {section.details.map((detail) => (
                                         <LinkItem
                                             key={detail.href}

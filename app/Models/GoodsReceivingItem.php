@@ -14,12 +14,23 @@ class GoodsReceivingItem extends Model
         'purchase_order_item_id',
         'product_id',
         'qty_received',
+        'unit_price',
+        'lot_number',
+        'expired_at',
         'notes',
     ];
 
     protected $casts = [
         'qty_received' => 'integer',
+        'unit_price' => 'float',
+        'expired_at' => 'date:Y-m-d',
     ];
+
+    /** Harga beli lot ini; penerimaan lama belum menyimpannya, jadi memakai harga PO. */
+    public function price(): float
+    {
+        return (float) ($this->unit_price ?? $this->purchaseOrderItem?->unit_price ?? $this->product?->buy_price ?? 0);
+    }
 
     public function goodsReceiving()
     {

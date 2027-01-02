@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Head, Link, router, usePage, useForm } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
+import Pagination from "@/Components/Dashboard/Pagination";
 import {
     IconClockHour6,
     IconSearch,
@@ -238,13 +240,13 @@ export default function PayablesIndex({ payables, filters = {}, suppliers = [] }
                 <div className="bg-transparent border-0 shadow-none rounded-2xl sm:bg-white sm:dark:bg-slate-900 sm:border sm:border-slate-200 sm:dark:border-slate-800 sm:overflow-hidden">
                     <div className="w-full overflow-x-auto hidden sm:block">
                         <div className="min-w-[720px]">
-                            <div className="grid grid-cols-12 px-3 sm:px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
-                                <div className="col-span-2">Dokumen</div>
-                                <div className="col-span-2">Supplier</div>
-                                <div className="col-span-2 text-right">Total</div>
-                                <div className="col-span-2 text-right">Sisa</div>
-                                <div className="col-span-2 text-right">Jatuh Tempo</div>
-                                <div className="col-span-2 text-center min-w-[140px]">Status</div>
+                            <div className="list-head grid grid-cols-12 px-3 sm:px-4 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
+                                <div className="col-span-2"><SortLink by="document_number">Dokumen</SortLink></div>
+                                <div className="col-span-2"><SortLink by="supplier.name">Supplier</SortLink></div>
+                                <div className="col-span-2 text-right"><SortLink by="total">Total</SortLink></div>
+                                <div className="col-span-2 text-right"><SortLink by="remaining">Sisa</SortLink></div>
+                                <div className="col-span-2 text-right"><SortLink by="due_date">Jatuh Tempo</SortLink></div>
+                                <div className="col-span-2 text-center min-w-[140px]"><SortLink by="status">Status</SortLink></div>
                             </div>
                             {rows.length ? (
                                 rows.map((item) => (
@@ -349,6 +351,7 @@ export default function PayablesIndex({ payables, filters = {}, suppliers = [] }
                         )}
                     </div>
                 </div>
+                <Pagination links={payables?.links} />
             </div>
         </>
     );

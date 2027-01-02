@@ -97,7 +97,7 @@ class OutletPricingContextTest extends TestCase
             'no_telp' => '081200000001',
             'address' => 'Jl. PB No. 1',
             'is_loyalty_member' => true,
-            'loyalty_tier' => 'gold',
+            'loyalty_tier' => 'anggota',
             'loyalty_points' => 0,
         ]);
     }

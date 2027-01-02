@@ -6,6 +6,7 @@ use App\Exceptions\PaymentGatewayException;
 use App\Models\PaymentSetting;
 use App\Models\Transaction;
 use App\Models\TransactionTender;
+use App\Services\DocumentNumber;
 
 class PaymentGatewayManager
 {
@@ -40,6 +41,12 @@ class PaymentGatewayManager
         throw new PaymentGatewayException('Tidak ada gateway aktif untuk QRIS. Aktifkan Midtrans atau Xendit di pengaturan pembayaran.');
     }
 
+    /** Midtrans hanya menerima huruf, angka, dan -_~. ; garis miring di nomor nota ditulis ~ dan dikembalikan oleh webhook. */
+    public static function orderId(Transaction $transaction): string
+    {
+        return DocumentNumber::safe($transaction->invoice, '~');
+    }
+
     /**
      * Charge a single tender. For split payments the gateway amount must be
      * the tender amount and the orderId unique per transaction+tender, so
@@ -48,8 +55,8 @@ class PaymentGatewayManager
     public function createTenderPayment(Transaction $transaction, TransactionTender $tender, PaymentSetting $setting): array
     {
         $orderId = $transaction->tenders()->count() > 1
-            ? $transaction->invoice.'-'.$tender->method
-            : $transaction->invoice;
+            ? self::orderId($transaction).'-'.$tender->method
+            : self::orderId($transaction);
 
         $response = $tender->method === TransactionTender::METHOD_QRIS
             ? $this->createQrisPayment($transaction, $setting, $tender->amount, $orderId)

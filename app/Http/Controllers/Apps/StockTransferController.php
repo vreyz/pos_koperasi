@@ -32,6 +32,7 @@ class StockTransferController extends Controller
                 ->orWhereIn('destination_warehouse_id', $warehouseIds);
         })->withCount('items')
             ->latest()
+            ->tap(fn ($q) => $this->sorted($q, ['document_number', 'sourceWarehouse.name', 'destinationWarehouse.name', 'status', 'items_count', 'created_at']))
             ->paginate($this->perPage())
             ->withQueryString();
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import Pagination from "@/Components/Dashboard/Pagination";
 
 const formatCurrency = (value = 0) =>
@@ -138,13 +139,13 @@ export default function Index({ salesReturns, filters }) {
                     <table className="w-full text-sm">
                         <thead className="border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
                             <tr>
-                                <th className="px-4 py-3 text-left">Kode</th>
-                                <th className="px-4 py-3 text-left">Invoice</th>
-                                <th className="px-4 py-3 text-left">Tanggal</th>
-                                <th className="px-4 py-3 text-left">Pelanggan</th>
-                                <th className="px-4 py-3 text-left">Metode</th>
-                                <th className="px-4 py-3 text-right">Nominal</th>
-                                <th className="px-4 py-3 text-center">Status</th>
+                                <th className="px-4 py-3 text-left"><SortLink by="code">Kode</SortLink></th>
+                                <th className="px-4 py-3 text-left"><SortLink by="transaction.invoice">Invoice</SortLink></th>
+                                <th className="px-4 py-3 text-left"><SortLink by="created_at">Tanggal</SortLink></th>
+                                <th className="px-4 py-3 text-left"><SortLink by="customer.name">Pelanggan</SortLink></th>
+                                <th className="px-4 py-3 text-left"><SortLink by="return_type">Metode</SortLink></th>
+                                <th className="px-4 py-3 text-right"><SortLink by="total_return_amount">Nominal</SortLink></th>
+                                <th className="px-4 py-3 text-center"><SortLink by="status">Status</SortLink></th>
                                 <th className="px-4 py-3 text-center">Aksi</th>
                             </tr>
                         </thead>
@@ -214,9 +215,7 @@ export default function Index({ salesReturns, filters }) {
                     </table>
                 </div>
 
-                {salesReturns.links?.length > 3 && (
-                    <Pagination links={salesReturns.links} />
-                )}
+                <Pagination links={salesReturns.links} />
             </div>
         </>
     );

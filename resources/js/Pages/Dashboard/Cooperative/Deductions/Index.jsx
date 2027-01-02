@@ -25,6 +25,7 @@ export default function Index({ year, month, years, rows, typeLabels }) {
             label: "Nama",
             filter: "text",
             value: (r) => `${r.name} ${r.nip || ""}`,
+            exportAs: [["Nama", (r) => r.name], ["NIP", (r) => r.nip]],
             render: (r) => (<><div className="font-medium">{r.name}</div><div className="font-mono text-xs text-slate-500">{r.nip || "tanpa NIP"}</div></>),
         },
         { key: "employee_type", label: "Jenis", filter: "select", options: ["PNS", "PPPK", "PPNPN", "LAINNYA"].map((v) => ({ value: v, label: v })), value: (r) => r.employee_type || "", render: (r) => <Badge>{r.employee_type}</Badge> },

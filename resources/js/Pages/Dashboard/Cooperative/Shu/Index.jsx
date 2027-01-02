@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { IconCoins, IconDownload, IconPlus } from "@tabler/icons-react";
 import { useAuthorization } from "@/Utils/authorization";
 import { longDate } from "@/Components/Cooperative/InvoiceSheet";
 import { Badge, PageHeader, Panel, btn, inputBase, inputClass, rupiah, td, th, useFlashToasts } from "@/Components/Cooperative/ui";
 
 export default function Index({ periods, suggestedYear }) {
+    const sort = useRowSort();
     useFlashToasts();
     const { can } = useAuthorization();
     const [year, setYear] = useState(suggestedYear);
@@ -51,19 +53,19 @@ export default function Index({ periods, suggestedYear }) {
                     <table className="w-full">
                         <thead className="bg-slate-50 dark:bg-slate-950">
                             <tr>
-                                <th className={th}>Tahun buku</th>
+                                <th className={th}><SortLink by="year" on={sort} table="list">Tahun buku</SortLink></th>
                                 <th className={th}>Dibagikan</th>
-                                <th className={th}>Berlaku sampai</th>
-                                <th className={th + " text-right"}>SHU dibagi</th>
-                                <th className={th}>Sumber penjualan</th>
-                                <th className={th + " text-right"}>Penerima</th>
-                                <th className={th + " text-right"}>Total dibulatkan</th>
-                                <th className={th}>Status</th>
+                                <th className={th}><SortLink by="expires_at" on={sort} table="list">Berlaku sampai</SortLink></th>
+                                <th className={th + " text-right"}><SortLink by="total_shu" on={sort} table="list">SHU dibagi</SortLink></th>
+                                <th className={th}><SortLink by="sales_source" on={sort} table="list">Sumber penjualan</SortLink></th>
+                                <th className={th + " text-right"}><SortLink by="allocations_count" on={sort} table="list">Penerima</SortLink></th>
+                                <th className={th + " text-right"}><SortLink by="allocations_sum_total_rounded" on={sort} table="list">Total dibulatkan</SortLink></th>
+                                <th className={th}><SortLink by="status" on={sort} table="list">Status</SortLink></th>
                                 <th className={th}>Excel</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {periods.map((p) => (
+                            {sort.rows("list", periods).map((p) => (
                                 <tr key={p.id}>
                                     <td className={td}><Link href={route("shu.show", p.id)} className="font-semibold text-primary-600 hover:underline">SHU {p.year}</Link></td>
                                     <td className={td}>{p.year + 1}</td>

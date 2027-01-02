@@ -82,7 +82,7 @@ class TransactionFlowTest extends TestCase
 
         $this->assertNotNull($transaction, 'Transaction record should exist after checkout.');
         $response->assertRedirect(route('transactions.print', $transaction->invoice));
-        $this->assertStringStartsWith('TRX-', $transaction->invoice);
+        $this->assertMatchesRegularExpression('#^\d{5}/KSR/[IVX]+/\d{2}$#', $transaction->invoice);
         $this->assertSame($cashier->id, $transaction->cashier_id);
         $this->assertSame($shift->id, $transaction->cashier_shift_id);
         $this->assertSame($customer->id, $transaction->customer_id);
@@ -240,7 +240,7 @@ class TransactionFlowTest extends TestCase
         $this->assertSame('TRX-MIDTRANS', $transaction->payment_reference);
 
         Http::assertSent(fn ($request) => str_contains($request->url(), 'midtrans.com')
-            && $request['transaction_details']['order_id'] === $transaction->invoice);
+            && $request['transaction_details']['order_id'] === str_replace('/', '~', $transaction->invoice)); // Midtrans menolak garis miring
     }
 
     protected function createCashier(): User

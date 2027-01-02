@@ -46,6 +46,7 @@ class StockMutationController extends Controller
                 }
             })
             ->latest()
+            ->tap(fn ($q) => $this->sorted($q, ['product.title', 'mutation_type', 'qty', 'stock_before', 'warehouse.name', 'reference' => ['reference_type', 'reference_id'], 'creator.name', 'created_at']))
             ->paginate($this->perPage())->withQueryString()
             ->withQueryString();
 

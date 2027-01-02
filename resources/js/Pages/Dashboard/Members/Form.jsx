@@ -1,3 +1,4 @@
+import MemberTypeSelect from "@/Components/MemberTypeSelect";
 import React, { useEffect, useRef, useState } from "react";
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
 import Input from "@/Components/Dashboard/Input";
@@ -19,15 +20,13 @@ export default function Form({ mode = "create", member = null }) {
         regencies = [],
         districts = [],
         villages = [],
-        tierOptions = [],
     } = usePage().props;
 
     const { data, setData, post, processing } = useForm({
         name: member?.name ?? "",
         no_telp: member?.no_telp ?? "",
         address: member?.address ?? "",
-        is_loyalty_member: Boolean(member?.is_loyalty_member ?? true),
-        loyalty_tier: member?.loyalty_tier ?? "regular",
+        loyalty_tier: member?.loyalty_tier ?? "anggota",
         province_id: member?.province_id ?? "",
         regency_id: member?.regency_id ?? "",
         district_id: member?.district_id ?? "",
@@ -172,7 +171,7 @@ export default function Form({ mode = "create", member = null }) {
                     </h1>
                     <p className="text-sm text-slate-500 dark:text-slate-400">
                         {isEdit
-                            ? "Kelola status, tier, dan data dasar member tanpa memutus histori transaksi maupun reward."
+                            ? "Kelola kategori dan data dasar member tanpa memutus histori transaksi maupun reward."
                             : "Daftarkan pelanggan sebagai member agar langsung mendapatkan poin, benefit harga member, dan voucher personal."}
                     </p>
                 </div>
@@ -232,59 +231,13 @@ export default function Form({ mode = "create", member = null }) {
                             />
                         </div>
 
-                        <div className="mt-4 rounded-2xl border border-primary-100 bg-primary-50/70 p-4 dark:border-primary-900/40 dark:bg-primary-950/20">
-                            <div className="flex items-center justify-between gap-4">
-                                <div>
-                                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                                        Status Member
-                                    </p>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                                        Nonaktifkan member jika benefit member perlu dihentikan tanpa menghapus histori.
-                                    </p>
-                                </div>
-                                <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    <input
-                                        type="checkbox"
-                                        checked={data.is_loyalty_member}
-                                        onChange={(event) =>
-                                            setData(
-                                                "is_loyalty_member",
-                                                event.target.checked
-                                            )
-                                        }
-                                        className="h-4 w-4 rounded border-slate-300 text-primary-500"
-                                    />
-                                    Aktif
-                                </label>
-                            </div>
-
-                            <div className="mt-4">
-                                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Tier Member
-                                </label>
-                                <select
-                                    value={data.loyalty_tier}
-                                    onChange={(event) =>
-                                        setData("loyalty_tier", event.target.value)
-                                    }
-                                    className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                >
-                                    {tierOptions.map((tier) => (
-                                        <option
-                                            key={tier.value}
-                                            value={tier.value}
-                                        >
-                                            {tier.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors.loyalty_tier && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.loyalty_tier}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
+                        <MemberTypeSelect
+                            className="mt-4"
+                            value={data.loyalty_tier}
+                            onChange={(value) => setData("loyalty_tier", value)}
+                            error={errors.loyalty_tier}
+                            info="Pindah kategori tidak menghapus riwayat transaksi maupun poin."
+                        />
                     </div>
 
                     <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">

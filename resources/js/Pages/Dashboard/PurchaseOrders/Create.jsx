@@ -19,14 +19,18 @@ const formatCurrency = (value = 0) =>
         minimumFractionDigits: 0,
     }).format(value);
 
-export default function Create({ suppliers, products, warehouses = [] }) {
+export default function Create({ suppliers, products, warehouses = [], numbering }) {
     const { data, setData, post, processing, errors } = useForm({
         supplier_id: "",
-        warehouse_id: "",
+        warehouse_id: warehouses.length === 1 ? warehouses[0].id : "",
         document_number: "",
+        division: numbering.default_division,
         notes: "",
         items: [],
     });
+
+    const supplierCode = suppliers.find((s) => s.id === Number(data.supplier_id))?.code || numbering.no_supplier;
+    const autoNumber = `PO-${numbering.sequence}/${supplierCode}/${data.division}/${numbering.period}`;
 
     const [searchProduct, setSearchProduct] = useState("");
     const filteredProducts = products.filter(
@@ -99,7 +103,7 @@ export default function Create({ suppliers, products, warehouses = [] }) {
                 <div className="space-y-6">
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
                         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">Informasi PO</h2>
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                             <div>
                                 <label className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">Supplier</label>
                                 <select
@@ -127,14 +131,34 @@ export default function Create({ suppliers, products, warehouses = [] }) {
                                 </select>
                             </div>
                             <div>
-                                <label className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">Nomor Dokumen</label>
+                                <label htmlFor="po-division" className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">Divisi Pembuat</label>
+                                <select
+                                    id="po-division"
+                                    value={data.division}
+                                    onChange={(e) => setData("division", e.target.value)}
+                                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                >
+                                    {Object.entries(numbering.divisions).map(([code, name]) => (
+                                        <option key={code} value={code}>{code} — {name}</option>
+                                    ))}
+                                </select>
+                                {errors.division && <p className="mt-1 text-xs text-danger-500">{errors.division}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="po-number" className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">Nomor PO</label>
                                 <input
+                                    id="po-number"
                                     type="text"
-                                    value={data.document_number}
-                                    onChange={(e) => setData("document_number", e.target.value)}
-                                    placeholder="Kosongkan untuk auto-generate"
+                                    value={data.document_number || autoNumber}
+                                    onChange={(e) => setData("document_number", e.target.value === autoNumber ? "" : e.target.value)}
                                     className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                 />
+                                <p className="mt-1 text-xs text-slate-500">
+                                    {data.document_number ? (
+                                        <button type="button" onClick={() => setData("document_number", "")} className="font-medium text-primary-600 hover:underline">Pakai nomor otomatis</button>
+                                    ) : "Terisi otomatis, bisa diganti."}
+                                </p>
+                                {errors.document_number && <p className="mt-1 text-xs text-danger-500">{errors.document_number}</p>}
                             </div>
                             <div>
                                 <label className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">Catatan</label>

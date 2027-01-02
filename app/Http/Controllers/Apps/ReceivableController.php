@@ -47,7 +47,7 @@ class ReceivableController extends Controller
             $q->whereDate('due_date', '<=', $date);
         });
 
-        $receivables = $query->paginate($this->perPage())->withQueryString();
+        $receivables = $query->tap(fn ($q) => $this->sorted($q, ['invoice', 'customer.name', 'total', 'remaining' => DB::raw('total - paid'), 'due_date', 'status']))->paginate($this->perPage())->withQueryString();
         $receivables->getCollection()->transform(function ($item) {
             if ($item->status !== 'paid' && $item->due_date && now()->gt($item->due_date)) {
                 $item->status = 'overdue';

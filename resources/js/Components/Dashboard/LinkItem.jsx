@@ -17,28 +17,27 @@ export default function LinkItem({
 
     if (!canAccess) return null;
 
-    // Sidebar selalu biru tua (seperti halaman login): menu aktif ditandai garis & ikon emas.
+    // Sidebar selalu biru tua; ikon dan menu aktif memakai warna kelompoknya (menu-colors.css).
     const baseClasses = `
-        flex items-center gap-3
+        flex items-center gap-3 rounded-lg
         transition-all duration-200
-        text-slate-300
     `;
 
     const activeClasses = isActive
-        ? "bg-white/[0.07] text-white border-l-[3px] border-accent-500"
-        : "hover:bg-white/5 hover:text-white border-l-[3px] border-transparent";
+        ? "bg-menu text-primary-950 font-semibold"
+        : "text-slate-300 font-medium hover:bg-white/10 hover:text-white";
 
     if (sidebarOpen) {
         return (
             <Link
                 href={href}
                 aria-current={isActive ? "page" : undefined}
-                className={`${baseClasses} ${activeClasses} px-4 py-2 text-sm font-medium`}
+                className={`${baseClasses} ${activeClasses} px-2.5 py-2 text-sm`}
                 {...props}
             >
                 <span
                     className={
-                        isActive ? "text-accent-400" : "text-slate-400"
+                        isActive ? "text-primary-950" : "text-menu"
                     }
                 >
                     {icon}
@@ -56,12 +55,12 @@ export default function LinkItem({
         <Link
             href={href}
             className={`
-                relative w-full flex justify-center py-2.5
+                relative w-full flex justify-center rounded-lg py-2.5
                 transition-all duration-200
                 ${
                     isActive
-                        ? "text-accent-400 bg-white/[0.07]"
-                        : "text-slate-400 hover:text-white hover:bg-white/5"
+                        ? "bg-menu text-primary-950"
+                        : "text-menu hover:bg-white/10"
                 }
             `}
             title={badge > 0 ? `${title} (${badge})` : title}

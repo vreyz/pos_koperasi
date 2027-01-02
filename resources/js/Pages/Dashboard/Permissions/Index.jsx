@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortSelect } from "@/Components/Dashboard/Sort";
 import { Head, usePage } from "@inertiajs/react";
 import { IconDatabaseOff, IconKey, IconShield } from "@tabler/icons-react";
 import Search from "@/Components/Dashboard/Search";
@@ -29,11 +30,14 @@ export default function Index() {
             </div>
 
             {/* Search */}
-            <div className="mb-4 w-full sm:w-80">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+                <div className="w-full sm:w-80">
                 <Search
                     url={route("permissions.index")}
                     placeholder="Cari hak akses..."
                 />
+                </div>
+                <SortSelect options={[["name", "Nama"]]} />
             </div>
 
             {/* Permissions Grid */}
@@ -76,9 +80,7 @@ export default function Index() {
                 </div>
             )}
 
-            {permissions.last_page !== 1 && (
-                <Pagination links={permissions.links} />
-            )}
+            <Pagination links={permissions.links} />
         </>
     );
 }

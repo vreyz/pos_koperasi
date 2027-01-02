@@ -74,6 +74,7 @@ class PricingRuleController extends Controller
             ->orderByDesc('is_active')
             ->orderByDesc('priority')
             ->orderBy('name')
+            ->tap(fn ($q) => $this->sorted($q, ['name', 'target_type', 'customer_scope', 'kind', 'discount' => ['discount_type', 'discount_value'], 'priority', 'status' => ['is_active', 'starts_at']]))
             ->paginate($this->perPage())
             ->withQueryString()
             ->through(fn (PricingRule $rule) => [

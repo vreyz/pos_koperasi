@@ -6,6 +6,7 @@ use App\Exports\ArrayExport;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\Financing;
+use App\Models\FinancingDocument;
 use App\Models\FinancingInstallment;
 use App\Models\Setting;
 use App\Services\Cooperative\FinancingImportService;
@@ -14,6 +15,7 @@ use App\Services\Cooperative\FinancingSettings;
 use App\Services\Cooperative\FinancingWordForm;
 use App\Services\Cooperative\ImportFileStore;
 use App\Services\Cooperative\NameMatcher;
+use App\Services\Cooperative\Signers;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -102,7 +104,7 @@ class FinancingController extends Controller
 
     public function show(Financing $financing)
     {
-        $financing->load(['customer', 'installments', 'checker:id,name', 'reviewer:id,name', 'approver:id,name', 'rejecter:id,name']);
+        $financing->load(['customer', 'installments', 'documents.uploader:id,name', 'checker:id,name', 'reviewer:id,name', 'approver:id,name', 'rejecter:id,name']);
         $customer = $financing->customer;
 
         return Inertia::render('Dashboard/Cooperative/Financing/Show', [
@@ -116,8 +118,9 @@ class FinancingController extends Controller
                 ->get(['id', 'type', 'principal', 'disbursed_at']),
             'mutationWarning' => $customer->active_until && $financing->status === 'berjalan',
             'wordTemplate' => app(FinancingWordForm::class)->templatePath(FinancingWordForm::keyFor($financing)) !== null,
-            // Saran nama pejabat untuk "atas nama": pengurus menurut SK tahun ini + pemegang jabatan saat ini.
+            // Saran nama pejabat untuk "atas nama": pengurus menurut SK tahun ini dan pemegang jabatan saat ini.
             'signers' => $this->signerSuggestions(),
+            'documentTypes' => FinancingDocument::types(),
         ]);
     }
 
@@ -125,12 +128,8 @@ class FinancingController extends Controller
     private function signerSuggestions(): array
     {
         $board = app(\App\Services\Cooperative\BoardService::class);
-        $members = collect($board->membersForYear((int) now()->year));
-        $names = Customer::whereIn('id', $members->pluck('customer_id'))->pluck('name', 'id');
-
         return [
-            'suggestions' => $members->map(fn ($m) => ['name' => $names[$m['customer_id']] ?? null, 'position' => $m['position']])
-                ->filter(fn ($m) => $m['name'])->unique('name')->values()->all(),
+            'suggestions' => app(Signers::class)->all(withCashier: false), // kasir tidak berhak memutuskan pembiayaan
             'defaults' => [
                 'check' => null,
                 'review' => $board->currentHolder('Kepala Unit Usaha'),
@@ -166,6 +165,7 @@ class FinancingController extends Controller
     {
         abort_unless(in_array($financing->status, ['pengajuan', 'ditolak'], true), 403, 'Hanya pengajuan atau yang ditolak yang bisa dihapus.');
         $type = $financing->type;
+        $financing->documents->each->delete(); // ikut menghapus berkasnya
         $financing->delete();
 
         return to_route('financing.index', $type)->with('success', 'Pengajuan dihapus.');

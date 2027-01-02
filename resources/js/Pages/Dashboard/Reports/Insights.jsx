@@ -1,4 +1,6 @@
+import { memberTypeLabel } from "@/Utils/memberType";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import InputSelect from "@/Components/Dashboard/InputSelect";
 import Table from "@/Components/Dashboard/Table";
 import { Head, router } from "@inertiajs/react";
@@ -185,6 +187,7 @@ export default function Insights({
     loyaltyPerformance,
     crmOperations,
 }) {
+    const sort = useRowSort();
     const [showFilters, setShowFilters] = useState(false);
     const [marginView, setMarginView] = useState("product");
     const [filterData, setFilterData] = useState({
@@ -553,16 +556,16 @@ export default function Insights({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Produk</Table.Th>
-                                <Table.Th>Kategori</Table.Th>
-                                <Table.Th className="text-right">Qty</Table.Th>
-                                <Table.Th className="text-right">Omzet</Table.Th>
-                                <Table.Th className="text-right">Profit</Table.Th>
+                                <Table.Th><SortLink by="product_title" on={sort} table="top">Produk</SortLink></Table.Th>
+                                <Table.Th><SortLink by="category_name" on={sort} table="top">Kategori</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="qty_sold" on={sort} table="top">Qty</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="revenue_total" on={sort} table="top">Omzet</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="profit_total" on={sort} table="top">Profit</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {topSellingProducts.length > 0 ? (
-                                topSellingProducts.map((item) => (
+                                sort.rows("top", topSellingProducts).map((item) => (
                                     <tr key={item.product_id}>
                                         <Table.Td>
                                             <div>
@@ -591,16 +594,16 @@ export default function Insights({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Produk</Table.Th>
-                                <Table.Th>Stok</Table.Th>
-                                <Table.Th className="text-right">Qty Sold</Table.Th>
-                                <Table.Th className="text-right">Omzet</Table.Th>
-                                <Table.Th>Last Sold</Table.Th>
+                                <Table.Th><SortLink by="product_title" on={sort} table="low">Produk</SortLink></Table.Th>
+                                <Table.Th><SortLink by="current_stock" on={sort} table="low">Stok</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="qty_sold" on={sort} table="low">Qty Sold</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="revenue_total" on={sort} table="low">Omzet</SortLink></Table.Th>
+                                <Table.Th><SortLink by="last_sold_at" on={sort} table="low">Last Sold</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {lowPerformingProducts.length > 0 ? (
-                                lowPerformingProducts.map((item) => (
+                                sort.rows("low", lowPerformingProducts).map((item) => (
                                     <tr key={item.product_id}>
                                         <Table.Td>
                                             <div>
@@ -655,16 +658,16 @@ export default function Insights({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>{marginView === "product" ? "Produk" : "Kategori"}</Table.Th>
-                                <Table.Th className="text-right">Qty</Table.Th>
-                                <Table.Th className="text-right">Omzet</Table.Th>
-                                <Table.Th className="text-right">Profit</Table.Th>
-                                <Table.Th className="text-right">Margin %</Table.Th>
+                                <Table.Th><SortLink by="name" on={sort} table="margin">{marginView === "product" ? "Produk" : "Kategori"}</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="qty_sold" on={sort} table="margin">Qty</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="revenue_total" on={sort} table="margin">Omzet</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="profit_total" on={sort} table="margin">Profit</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="margin_percentage" on={sort} table="margin">Margin %</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {marginRows.length > 0 ? (
-                                marginRows.map((item, index) => (
+                                sort.rows("margin", marginRows, { name: (r) => marginView === "product" ? r.product_title : r.category_name }).map((item, index) => (
                                     <tr key={`${marginView}-${index}`}>
                                         <Table.Td>
                                             {marginView === "product"
@@ -688,17 +691,17 @@ export default function Insights({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Kasir</Table.Th>
-                                <Table.Th className="text-right">Transaksi</Table.Th>
-                                <Table.Th className="text-right">Items Sold</Table.Th>
-                                <Table.Th className="text-right">Omzet</Table.Th>
-                                <Table.Th className="text-right">Profit</Table.Th>
-                                <Table.Th className="text-right">Avg Basket</Table.Th>
+                                <Table.Th><SortLink by="cashier_name" on={sort} table="cashier">Kasir</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="orders_count" on={sort} table="cashier">Transaksi</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="items_sold" on={sort} table="cashier">Items Sold</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="revenue_total" on={sort} table="cashier">Omzet</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="profit_total" on={sort} table="cashier">Profit</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="average_basket" on={sort} table="cashier">Avg Basket</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {cashierPerformance.length > 0 ? (
-                                cashierPerformance.map((item) => (
+                                sort.rows("cashier", cashierPerformance).map((item) => (
                                     <tr key={item.cashier_id}>
                                         <Table.Td>{item.cashier_name}</Table.Td>
                                         <Table.Td className="text-right">{item.orders_count}</Table.Td>
@@ -751,17 +754,17 @@ export default function Insights({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Pelanggan</Table.Th>
-                                <Table.Th>Status</Table.Th>
-                                <Table.Th className="text-right">Transaksi</Table.Th>
-                                <Table.Th className="text-right">Omzet</Table.Th>
-                                <Table.Th className="text-right">Avg Basket</Table.Th>
-                                <Table.Th>Last Purchase</Table.Th>
+                                <Table.Th><SortLink by="customer_name" on={sort} table="repeat">Pelanggan</SortLink></Table.Th>
+                                <Table.Th><SortLink by="is_loyalty_member" on={sort} table="repeat">Status</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="orders_count" on={sort} table="repeat">Transaksi</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="revenue_total" on={sort} table="repeat">Omzet</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="average_basket" on={sort} table="repeat">Avg Basket</SortLink></Table.Th>
+                                <Table.Th><SortLink by="last_purchase_at" on={sort} table="repeat">Last Purchase</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {topRepeatCustomers.length > 0 ? (
-                                topRepeatCustomers.map((item) => (
+                                sort.rows("repeat", topRepeatCustomers).map((item) => (
                                     <tr key={item.customer_id}>
                                         <Table.Td>
                                             <div>
@@ -769,11 +772,7 @@ export default function Insights({
                                                     {item.customer_name}
                                                 </p>
                                                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                    {item.loyalty_tier
-                                                        ? item.loyalty_tier
-                                                              .replace("_", " ")
-                                                              .toUpperCase()
-                                                        : "Non-member"}
+                                                    {memberTypeLabel(item.loyalty_tier)}
                                                 </p>
                                             </div>
                                         </Table.Td>
@@ -852,18 +851,18 @@ export default function Insights({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Produk</Table.Th>
-                                <Table.Th>Status</Table.Th>
-                                <Table.Th className="text-right">Stok</Table.Th>
-                                <Table.Th className="text-right">Qty Sold</Table.Th>
-                                <Table.Th className="text-right">Avg / Hari</Table.Th>
-                                <Table.Th className="text-right">Coverage</Table.Th>
-                                <Table.Th>Last Sold</Table.Th>
+                                <Table.Th><SortLink by="product_title" on={sort} table="coverage">Produk</SortLink></Table.Th>
+                                <Table.Th><SortLink by="coverage_status" on={sort} table="coverage">Status</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="current_stock" on={sort} table="coverage">Stok</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="qty_sold" on={sort} table="coverage">Qty Sold</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="average_daily_qty" on={sort} table="coverage">Avg / Hari</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="coverage_days" on={sort} table="coverage">Coverage</SortLink></Table.Th>
+                                <Table.Th><SortLink by="last_sold_at" on={sort} table="coverage">Last Sold</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {stockCoverageProducts.length > 0 ? (
-                                stockCoverageProducts.map((item) => {
+                                sort.rows("coverage", stockCoverageProducts).map((item) => {
                                     const status =
                                         coverageStatusConfig[
                                             item.coverage_status
@@ -961,19 +960,17 @@ export default function Insights({
                         <Table>
                             <Table.Thead>
                                 <tr>
-                                    <Table.Th>Rule</Table.Th>
-                                    <Table.Th>Tipe</Table.Th>
-                                    <Table.Th>Status</Table.Th>
-                                    <Table.Th>Periode</Table.Th>
+                                    <Table.Th><SortLink by="name" on={sort} table="promo">Rule</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="kind" on={sort} table="promo">Tipe</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="status_label" on={sort} table="promo">Status</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="starts_at" on={sort} table="promo">Periode</SortLink></Table.Th>
                                 </tr>
                             </Table.Thead>
                             <Table.Tbody>
                                 {[...promoActiveRules, ...promoScheduledRules]
                                     .slice(0, 8)
                                     .length > 0 ? (
-                                    [...promoActiveRules, ...promoScheduledRules]
-                                        .slice(0, 8)
-                                        .map((item) => {
+                                    sort.rows("promo", [...promoActiveRules, ...promoScheduledRules].slice(0, 8)).map((item) => {
                                             const status =
                                                 promoStatusConfig[
                                                     item.status_label
@@ -1101,7 +1098,7 @@ export default function Insights({
                                     key={tier}
                                     className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                                 >
-                                    {tier.toUpperCase()}:{" "}
+                                    {memberTypeLabel(tier)}:{" "}
                                     {Number(count).toLocaleString("id-ID")}
                                 </span>
                             ))}
@@ -1144,21 +1141,19 @@ export default function Insights({
                         <Table>
                             <Table.Thead>
                                 <tr>
-                                    <Table.Th>Member</Table.Th>
-                                    <Table.Th>Tier</Table.Th>
-                                    <Table.Th className="text-right">Poin</Table.Th>
-                                    <Table.Th className="text-right">Total Belanja</Table.Th>
+                                    <Table.Th><SortLink by="name" on={sort} table="members">Member</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="loyalty_tier" on={sort} table="members">Kategori</SortLink></Table.Th>
+                                    <Table.Th className="text-right"><SortLink by="loyalty_points" on={sort} table="members">Poin</SortLink></Table.Th>
+                                    <Table.Th className="text-right"><SortLink by="loyalty_total_spent" on={sort} table="members">Total Belanja</SortLink></Table.Th>
                                 </tr>
                             </Table.Thead>
                             <Table.Tbody>
                                 {loyaltyTopMembers.length > 0 ? (
-                                    loyaltyTopMembers.map((member) => (
+                                    sort.rows("members", loyaltyTopMembers).map((member) => (
                                         <tr key={member.id}>
                                             <Table.Td>{member.name}</Table.Td>
                                             <Table.Td>
-                                                {(member.loyalty_tier || "-")
-                                                    .replace("_", " ")
-                                                    .toUpperCase()}
+                                                {memberTypeLabel(member.loyalty_tier)}
                                             </Table.Td>
                                             <Table.Td className="text-right">
                                                 {member.loyalty_points.toLocaleString(
@@ -1254,16 +1249,16 @@ export default function Insights({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Campaign</Table.Th>
-                                <Table.Th>Tipe</Table.Th>
-                                <Table.Th>Status</Table.Th>
-                                <Table.Th className="text-right">Target</Table.Th>
-                                <Table.Th>Diproses</Table.Th>
+                                <Table.Th><SortLink by="name" on={sort} table="crm">Campaign</SortLink></Table.Th>
+                                <Table.Th><SortLink by="type" on={sort} table="crm">Tipe</SortLink></Table.Th>
+                                <Table.Th><SortLink by="status" on={sort} table="crm">Status</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="logs_count" on={sort} table="crm">Target</SortLink></Table.Th>
+                                <Table.Th><SortLink by="processed_at" on={sort} table="crm">Diproses</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {crmRecentCampaigns.length > 0 ? (
-                                crmRecentCampaigns.map((campaign) => (
+                                sort.rows("crm", crmRecentCampaigns).map((campaign) => (
                                     <tr key={campaign.id}>
                                         <Table.Td>{campaign.name}</Table.Td>
                                         <Table.Td>

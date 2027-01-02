@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortSelect } from "@/Components/Dashboard/Sort";
 import { IconBook2, IconPlus, IconPencilPlus, IconArrowBackUp, IconRefresh, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { PageHeader, Panel, btn, inputBase, useFlashToasts } from "@/Components/Cooperative/ui";
-import { AccountingTabs, DivisionBadge, PeriodFilter, idr, fmtDate } from "@/Components/Accounting/shared";
+import { DivisionBadge, PeriodFilter, idr, fmtDate } from "@/Components/Accounting/shared";
 import { useAuthorization } from "@/Utils/authorization";
 import Pagination from "@/Components/Dashboard/Pagination";
 
@@ -69,8 +70,8 @@ export default function Journals({ entries, filters, divisions, events }) {
                     </>
                 }
             />
-            <AccountingTabs />
             <PeriodFilter routeName="accounting.journals" filters={filters}>
+                <SortSelect options={[["date", "Tanggal"], ["number", "Nomor"], ["description", "Uraian"]]} />
                 <select className={inputBase} value={filters.division || ""} onChange={(e) => apply({ division: e.target.value || undefined })}>
                     <option value="">Semua divisi</option>
                     {Object.entries(divisions).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -130,7 +131,7 @@ export default function Journals({ entries, filters, divisions, events }) {
                     </Panel>
                 ))}
             </div>
-            {entries.last_page > 1 && <div className="mt-4"><Pagination links={entries.links} /></div>}
+            <Pagination links={entries.links} />
         </>
     );
 }

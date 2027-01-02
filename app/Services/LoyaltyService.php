@@ -16,14 +16,6 @@ use Illuminate\Validation\ValidationException;
 
 class LoyaltyService
 {
-    public const TIER_REGULAR = 'regular';
-
-    public const TIER_SILVER = 'silver';
-
-    public const TIER_GOLD = 'gold';
-
-    public const TIER_PLATINUM = 'platinum';
-
     public function settings(): array
     {
         return [
@@ -31,30 +23,13 @@ class LoyaltyService
             'enable_redeem' => Setting::getBool('loyalty_enable_redeem', true),
             'earn_rate_amount' => max(1, Setting::getInt('loyalty_earn_rate_amount', 10000)),
             'redeem_point_value' => max(1, Setting::getInt('loyalty_redeem_point_value', 100)),
-            'tiers' => $this->tiers(),
         ];
     }
 
+    /** Kategori member: Anggota Koperasi, Pegawai Non Anggota, Non Member (Umum). */
     public function tiers(): array
     {
-        return [
-            self::TIER_REGULAR => [
-                'label' => 'Regular',
-                'minimum_total_spent' => Setting::getInt('loyalty_tier_regular_threshold', 0),
-            ],
-            self::TIER_SILVER => [
-                'label' => 'Silver',
-                'minimum_total_spent' => Setting::getInt('loyalty_tier_silver_threshold', 500000),
-            ],
-            self::TIER_GOLD => [
-                'label' => 'Gold',
-                'minimum_total_spent' => Setting::getInt('loyalty_tier_gold_threshold', 1500000),
-            ],
-            self::TIER_PLATINUM => [
-                'label' => 'Platinum',
-                'minimum_total_spent' => Setting::getInt('loyalty_tier_platinum_threshold', 3000000),
-            ],
-        ];
+        return array_map(fn (string $label) => ['label' => $label], Customer::MEMBER_TYPES);
     }
 
     public function tierOptions(): array
@@ -77,13 +52,6 @@ class LoyaltyService
             'enable_redeem' => $settings['enable_redeem'],
             'earn_rate_amount' => $settings['earn_rate_amount'],
             'redeem_point_value' => $settings['redeem_point_value'],
-            'tiers' => collect($settings['tiers'])
-                ->map(fn (array $config, string $key) => [
-                    'key' => $key,
-                    ...$config,
-                ])
-                ->values()
-                ->all(),
         ];
     }
 
@@ -105,22 +73,6 @@ class LoyaltyService
             'loyalty_redeem_point_value' => [
                 'value' => (string) $payload['redeem_point_value'],
                 'description' => 'Nilai rupiah untuk 1 poin redeem',
-            ],
-            'loyalty_tier_regular_threshold' => [
-                'value' => (string) $payload['tiers'][self::TIER_REGULAR],
-                'description' => 'Ambang total belanja tier Regular',
-            ],
-            'loyalty_tier_silver_threshold' => [
-                'value' => (string) $payload['tiers'][self::TIER_SILVER],
-                'description' => 'Ambang total belanja tier Silver',
-            ],
-            'loyalty_tier_gold_threshold' => [
-                'value' => (string) $payload['tiers'][self::TIER_GOLD],
-                'description' => 'Ambang total belanja tier Gold',
-            ],
-            'loyalty_tier_platinum_threshold' => [
-                'value' => (string) $payload['tiers'][self::TIER_PLATINUM],
-                'description' => 'Ambang total belanja tier Platinum',
             ],
         ]);
     }
@@ -151,23 +103,30 @@ class LoyaltyService
         return $this->generateMemberCode();
     }
 
-    public function syncTier(Customer $customer): Customer
+    /**
+     * Isian kategori member dari form/API. Kategori yang dipilih menang atas tanda is_loyalty_member.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public function membershipPayload(array $input, ?Customer $customer = null, string $default = Customer::MEMBER_UMUM): array
     {
-        $tiers = $this->tiers();
-        $tier = self::TIER_REGULAR;
-        $totalSpent = (int) $customer->loyalty_total_spent;
-
-        foreach ($tiers as $key => $config) {
-            if ($totalSpent >= (int) $config['minimum_total_spent']) {
-                $tier = $key;
-            }
+        $type = $input['loyalty_tier'] ?? null;
+        if ($type === null && array_key_exists('is_loyalty_member', $input)) {
+            $type = match (true) {
+                filter_var($input['is_loyalty_member'], FILTER_VALIDATE_BOOLEAN) => Customer::MEMBER_ANGGOTA,
+                $customer?->employee_type !== null => Customer::MEMBER_PEGAWAI,
+                default => Customer::MEMBER_UMUM,
+            };
         }
+        $type ??= $customer?->loyalty_tier ?? $default;
+        $isMember = $type === Customer::MEMBER_ANGGOTA;
 
-        if ($customer->loyalty_tier !== $tier) {
-            $customer->forceFill(['loyalty_tier' => $tier])->save();
-        }
-
-        return $customer->refresh();
+        return [
+            'loyalty_tier' => $type,
+            'is_loyalty_member' => $isMember,
+            'member_code' => $customer?->member_code ?? ($isMember ? $this->issueMemberCode() : null),
+            'loyalty_member_since' => $customer?->loyalty_member_since ?? ($isMember ? now() : null),
+        ];
     }
 
     public function previewCheckout(
@@ -406,7 +365,7 @@ class LoyaltyService
             );
         }
 
-        return $this->syncTier($customer->fresh());
+        return $customer->fresh();
     }
 
     public function validateVoucher(
@@ -474,18 +433,6 @@ class LoyaltyService
             'used_at' => optional($voucher->used_at)?->toIso8601String(),
             'status' => $voucher->currentStatusLabel(),
         ];
-    }
-
-    public function syncAllMemberTiers(): void
-    {
-        Customer::query()
-            ->where('is_loyalty_member', true)
-            ->orderBy('id')
-            ->chunkById(100, function ($customers) {
-                foreach ($customers as $customer) {
-                    $this->syncTier($customer);
-                }
-            });
     }
 
     private function calculateEarnPoints(?Customer $customer, int $eligibleSpend, array $settings): int

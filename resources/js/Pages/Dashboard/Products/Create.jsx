@@ -18,7 +18,7 @@ import {
     IconRulerMeasure,
 } from "@tabler/icons-react";
 
-export default function Create({ categories, products, units = [] }) {
+export default function Create({ categories, products, units = [], nextSku }) {
     const { errors } = usePage().props;
 
     const { data, setData, post, processing } = useForm({
@@ -245,7 +245,7 @@ export default function Create({ categories, products, units = [] }) {
                                         setData("barcode", e.target.value)
                                     }
                                     errors={errors.barcode}
-                                    placeholder="Masukkan kode produk"
+                                    placeholder={`Kosongkan bila tanpa barcode (otomatis ${nextSku})`}
                                 />
                                 <Input
                                     type="text"
@@ -253,7 +253,7 @@ export default function Create({ categories, products, units = [] }) {
                                     value={data.sku}
                                     onChange={(e) => setData("sku", e.target.value)}
                                     errors={errors.sku}
-                                    placeholder="Masukkan SKU unik"
+                                    placeholder={data.barcode || nextSku}
                                 />
                                 <Input
                                     type="text"

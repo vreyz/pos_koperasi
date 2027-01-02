@@ -50,7 +50,7 @@ Cetak langsung byte ESC/POS ke printer via WebUSB (tanpa dialog print browser):
         Jl. Contoh No. 123
         Telp: 021-123456
 --------------------------------
-No: TRX-XXXXXXXXXX
+No: 00001/KSR/I/27
 Tgl: 22/06/2026 14:30
 Kasir: Arya
 Pelanggan: Umum

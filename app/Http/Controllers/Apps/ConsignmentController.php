@@ -12,6 +12,7 @@ use App\Models\Warehouse;
 use App\Services\Consignment\ConsignmentService;
 use App\Services\Consignment\DocumentNumber;
 use App\Services\Cooperative\FinancingSettings;
+use App\Services\Cooperative\Signers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +91,7 @@ class ConsignmentController extends Controller
             'categories' => Category::orderBy('name')->get(['id', 'name']),
             'otherProducts' => Product::whereNull('consignor_id')->where('is_kantin', false)->orderBy('title')->get(['id', 'title', 'barcode']),
             'cashAccounts' => self::CASH,
+            'signers' => app(Signers::class)->all(),
         ]);
     }
 
@@ -106,7 +108,7 @@ class ConsignmentController extends Controller
             'date' => ['nullable', 'date'],
         ], ['sell_price.gte' => 'Harga jual tidak boleh lebih kecil dari harga titip.']);
         $product = DB::transaction(function () use ($data, $consignor, $request) {
-            $code = $data['barcode'] ?: 'KNS'.str_pad((string) $consignor->id, 3, '0', STR_PAD_LEFT).'-'.strtoupper(substr(uniqid(), -6));
+            $code = $data['barcode'] ?: Product::nextSku();
             $product = Product::create([
                 'title' => $data['title'], 'barcode' => $code, 'sku' => $code, 'category_id' => $data['category_id'], 'description' => 'Barang titipan (konsinyasi)',
                 'buy_price' => $data['buy_price'], 'sell_price' => $data['sell_price'], 'stock' => 0, 'tax_rate' => 0, 'consignor_id' => $consignor->id,

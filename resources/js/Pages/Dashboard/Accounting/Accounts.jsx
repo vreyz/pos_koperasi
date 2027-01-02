@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { Head, router, useForm } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { IconListTree, IconPlus, IconPencil, IconDeviceFloppy, IconLock } from "@tabler/icons-react";
 import { Badge, Field, PageHeader, Panel, btn, inputClass, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
 import { PercentInput } from "@/Components/Cooperative/inputs";
-import { AccountingTabs } from "@/Components/Accounting/shared";
 import { useAuthorization } from "@/Utils/authorization";
 
 const PNL = ["pendapatan", "beban_pokok", "beban_usaha", "pajak"];
@@ -56,6 +56,7 @@ function AccountForm({ initial, groups, reportLines, pnlDivisions, onDone }) {
 }
 
 export default function Accounts({ accounts, groups, reportLines, pnlDivisions, kantinShare, autoFrom, warehouses, kantinWarehouses }) {
+    const sort = useRowSort();
     useFlashToasts();
     const { can } = useAuthorization();
     const manage = can("accounting-manage");
@@ -79,7 +80,6 @@ export default function Accounts({ accounts, groups, reportLines, pnlDivisions, 
                 title="Bagan Akun (COA) & Pengaturan"
                 actions={manage && <button type="button" className={btn.primary} onClick={() => setEditing({})}><IconPlus size={16} /> Akun baru</button>}
             />
-            <AccountingTabs />
             {manage && (
                 <div className="mb-4 grid gap-4 md:grid-cols-2">
                     <Panel title="Kantin & jurnal otomatis" className="md:row-span-2">
@@ -121,15 +121,15 @@ export default function Accounts({ accounts, groups, reportLines, pnlDivisions, 
                     <table className="w-full">
                         <thead className="bg-slate-50 dark:bg-slate-800/50">
                             <tr>
-                                <th className={th}>Kode</th><th className={th}>Nama akun</th><th className={th}>Saldo normal</th><th className={th}>Pos di laporan</th>
-                                <th className={th}>Divisi</th><th className={th}>Keterangan</th><th className={th} />
+                                <th className={th}><SortLink by="code" on={sort} table="list">Kode</SortLink></th><th className={th}><SortLink by="name" on={sort} table="list">Nama akun</SortLink></th><th className={th}><SortLink by="normal_balance" on={sort} table="list">Saldo normal</SortLink></th><th className={th}><SortLink by="report_line" on={sort} table="list">Pos di laporan</SortLink></th>
+                                <th className={th}><SortLink by="division" on={sort} table="list">Divisi</SortLink></th><th className={th}><SortLink by="description" on={sort} table="list">Keterangan</SortLink></th><th className={th} />
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                             {Object.entries(groups).map(([g, label]) => (
                                 <React.Fragment key={g}>
                                     <tr className="bg-slate-50/70 dark:bg-slate-800/30"><td colSpan={7} className="px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</td></tr>
-                                    {accounts.filter((a) => a.group === g).map((a) => (
+                                    {sort.rows("list", accounts.filter((a) => a.group === g)).map((a) => (
                                         <tr key={a.id} className={a.is_active ? "" : "opacity-50"}>
                                             <td className={`${td} font-mono text-xs`}>{a.code}</td>
                                             <td className="px-3 py-1.5 text-sm">

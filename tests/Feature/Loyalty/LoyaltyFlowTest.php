@@ -12,7 +12,6 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\User;
-use App\Services\LoyaltyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
@@ -55,7 +54,7 @@ class LoyaltyFlowTest extends TestCase
             'address' => 'Jl. Preview',
             'is_loyalty_member' => true,
             'member_code' => 'MEM-PREVIEW',
-            'loyalty_tier' => LoyaltyService::TIER_GOLD,
+            'loyalty_tier' => Customer::MEMBER_ANGGOTA,
             'loyalty_points' => 50,
             'loyalty_member_since' => now()->subMonth(),
         ]);
@@ -115,7 +114,7 @@ class LoyaltyFlowTest extends TestCase
             'address' => 'Jl. Checkout',
             'is_loyalty_member' => true,
             'member_code' => 'MEM-CHECKOUT',
-            'loyalty_tier' => LoyaltyService::TIER_SILVER,
+            'loyalty_tier' => Customer::MEMBER_ANGGOTA,
             'loyalty_points' => 20,
             'loyalty_member_since' => now()->subMonths(2),
         ]);
@@ -175,12 +174,9 @@ class LoyaltyFlowTest extends TestCase
         );
     }
 
-    public function test_loyalty_settings_can_disable_redeem_and_recalculate_tier(): void
+    public function test_loyalty_settings_can_disable_redeem_and_keep_member_type(): void
     {
         Setting::set('loyalty_enable_redeem', '0');
-        Setting::set('loyalty_tier_silver_threshold', '100000');
-        Setting::set('loyalty_tier_gold_threshold', '200000');
-        Setting::set('loyalty_tier_platinum_threshold', '300000');
 
         $cashier = $this->createUserWithPermissions([
             'transactions-access',
@@ -196,7 +192,7 @@ class LoyaltyFlowTest extends TestCase
             'address' => 'Jl. Settings',
             'is_loyalty_member' => true,
             'member_code' => 'MEM-SETTINGS',
-            'loyalty_tier' => LoyaltyService::TIER_REGULAR,
+            'loyalty_tier' => Customer::MEMBER_ANGGOTA,
             'loyalty_points' => 50,
             'loyalty_member_since' => now()->subMonths(2),
         ]);
@@ -235,7 +231,7 @@ class LoyaltyFlowTest extends TestCase
         $customer->refresh();
 
         $this->assertSame(74, (int) $customer->loyalty_points);
-        $this->assertSame(LoyaltyService::TIER_GOLD, $customer->loyalty_tier);
+        $this->assertSame(Customer::MEMBER_ANGGOTA, $customer->loyalty_tier);
     }
 
     private function createUserWithPermissions(array $permissions): User

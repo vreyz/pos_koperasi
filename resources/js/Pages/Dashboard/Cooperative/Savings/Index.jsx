@@ -71,6 +71,7 @@ export default function Index({ tab, year, years, filters, recap, history, total
             filter: "text",
             className: "sticky left-0 z-10 bg-white dark:bg-slate-900",
             value: (r) => `${r.name || ""} ${r.nip || ""}`.trim(),
+            exportAs: [["Nama", (r) => r.name], ["NIP", (r) => r.nip]],
             render: (r) => (
                 <>
                     <div className="font-medium text-slate-900 dark:text-white">{r.name}</div>
@@ -106,6 +107,7 @@ export default function Index({ tab, year, years, filters, recap, history, total
             label: "Nama",
             filter: "text",
             value: (r) => `${r.name} ${r.nip || ""}`.trim(),
+            exportAs: [["Nama", (r) => r.name], ["NIP", (r) => r.nip]],
             render: (r) => (
                 <>
                     <button onClick={() => go({ tab: "history", customer_id: r.id })} className="text-left font-medium text-primary-600 hover:underline">{r.name}</button>

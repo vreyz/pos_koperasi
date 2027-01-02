@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, SortSelect } from "@/Components/Dashboard/Sort";
 import { Head, usePage, Link } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import {
@@ -131,6 +132,7 @@ export default function Index({ categories }) {
                     />
                 </div>
                 <div className="flex items-center gap-2">
+                    {viewMode === "grid" && <SortSelect options={[["name", "Nama"], ["created_at", "Tanggal dibuat"]]} />}
                     <button
                         onClick={() => setViewMode("grid")}
                         className={`p-2.5 rounded-lg transition-colors ${
@@ -177,8 +179,8 @@ export default function Index({ categories }) {
                             <Table.Thead>
                                 <tr>
                                     <Table.Th className="w-10">No</Table.Th>
-                                    <Table.Th>Kategori</Table.Th>
-                                    <Table.Th>Deskripsi</Table.Th>
+                                    <Table.Th><SortLink by="name">Kategori</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="description">Deskripsi</SortLink></Table.Th>
                                     <Table.Th></Table.Th>
                                 </tr>
                             </Table.Thead>
@@ -299,9 +301,7 @@ export default function Index({ categories }) {
                 </div>
             )}
 
-            {categories.last_page !== 1 && (
-                <Pagination links={categories.links} />
-            )}
+            <Pagination links={categories.links} />
         </>
     );
 }

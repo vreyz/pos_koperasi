@@ -192,38 +192,10 @@ class SettingController extends Controller
             'enable_redeem' => ['required', 'boolean'],
             'earn_rate_amount' => ['required', 'integer', 'min:1'],
             'redeem_point_value' => ['required', 'integer', 'min:1'],
-            'tiers' => ['required', 'array'],
-            'tiers.regular' => ['required', 'integer', 'min:0'],
-            'tiers.silver' => ['required', 'integer', 'min:0'],
-            'tiers.gold' => ['required', 'integer', 'min:0'],
-            'tiers.platinum' => ['required', 'integer', 'min:0'],
         ]);
-
-        $orderedThresholds = [
-            'regular' => (int) $validated['tiers']['regular'],
-            'silver' => (int) $validated['tiers']['silver'],
-            'gold' => (int) $validated['tiers']['gold'],
-            'platinum' => (int) $validated['tiers']['platinum'],
-        ];
-
-        if (
-            $orderedThresholds['silver'] < $orderedThresholds['regular']
-            || $orderedThresholds['gold'] < $orderedThresholds['silver']
-            || $orderedThresholds['platinum'] < $orderedThresholds['gold']
-        ) {
-            return back()
-                ->withErrors([
-                    'tiers' => 'Threshold tier harus berurutan dari Regular ke Platinum.',
-                ])
-                ->withInput();
-        }
 
         $before = $this->loyaltyService->settingsPayload();
-        $this->loyaltyService->updateSettings([
-            ...$validated,
-            'tiers' => $orderedThresholds,
-        ]);
-        $this->loyaltyService->syncAllMemberTiers();
+        $this->loyaltyService->updateSettings($validated);
 
         $this->auditLogService->log(
             event: 'loyalty.setting.updated',

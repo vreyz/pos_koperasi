@@ -48,7 +48,7 @@ class CashierShiftController extends Controller
 
         $query = $this->cashierShiftService->visibleToUser($query, $request->user());
 
-        $shifts = $query->paginate($this->perPage())->withQueryString();
+        $shifts = $query->tap(fn ($q) => $this->sorted($q, ['user.name', 'status', 'opened_at', 'closed_at', 'opening_cash', 'expected_cash', 'cash_difference']))->paginate($this->perPage())->withQueryString();
         $shifts->through(fn (CashierShift $shift) => $this->transformShift($shift));
 
         $activeShift = $this->cashierShiftService->getActiveShiftForUser($request->user()->id);

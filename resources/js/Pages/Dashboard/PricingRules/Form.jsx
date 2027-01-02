@@ -20,7 +20,7 @@ const customerScopeOptions = [
     { value: "all", label: "Semua Pelanggan" },
     { value: "walk_in", label: "Tanpa Pelanggan / Umum" },
     { value: "registered", label: "Pelanggan Terdaftar" },
-    { value: "member", label: "Member Loyalty" },
+    { value: "member", label: "Kategori Member" },
 ];
 
 const discountTypeOptions = [
@@ -342,7 +342,7 @@ export default function Form({
                             {data.customer_scope === "member" && (
                                 <div className="md:col-span-2">
                                     <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                        Tier Member yang Berhak
+                                        Kategori Member yang Berhak (kosong = Anggota Koperasi saja)
                                     </label>
                                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                                         {tierOptions.map((tier) => {

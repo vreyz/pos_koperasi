@@ -38,8 +38,11 @@ class CheckoutFingerprint
                 'product_id' => (int) $item['product_id'],
                 'qty' => round((float) $item['qty'], 3),
                 'unit_id' => isset($item['unit_id']) ? (int) $item['unit_id'] : null,
+                // Hanya ikut bila diisi, supaya sidik transaksi lama tidak berubah.
+                ...(isset($item['custom_price']) ? ['custom_price' => (int) $item['custom_price']] : []),
+                ...(isset($item['item_name']) ? ['item_name' => trim($item['item_name'])] : []),
             ])
-            ->sortBy([['product_id', 'asc'], ['unit_id', 'asc']])
+            ->sortBy([['product_id', 'asc'], ['unit_id', 'asc'], fn ($a, $b) => ($a['custom_price'] ?? 0) <=> ($b['custom_price'] ?? 0), fn ($a, $b) => ($a['item_name'] ?? '') <=> ($b['item_name'] ?? '')])
             ->values()
             ->all();
     }

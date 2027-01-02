@@ -31,40 +31,6 @@ export function DivisionBadge({ division, divisions }) {
     );
 }
 
-const TABS = [
-    ["accounting.journals", "Jurnal"],
-    ["accounting.record", "Catat Kejadian"],
-    ["accounting.ledger", "Buku Besar"],
-    ["accounting.trial-balance", "Neraca Saldo"],
-    ["accounting.reports", "Laporan Keuangan"],
-    ["accounting.kantin", "Rekap Kantin"],
-    ["accounting.accounts", "COA & Pengaturan"],
-    ["accounting.opening", "Saldo Awal"],
-];
-
-export function AccountingTabs() {
-    const { can } = useAuthorization();
-    const tabs = TABS.filter(([name]) => can(name === "accounting.record" ? "accounting-create" : "accounting-access") || (name === "accounting.kantin" && can("kantin-manage")));
-    return (
-        <div className="no-scrollbar mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800 print:hidden">
-            {tabs.map(([name, label]) => {
-                const active = route().current(name);
-                return (
-                    <Link
-                        key={name}
-                        href={route(name)}
-                        className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
-                            active ? "border-accent-500 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                        }`}
-                    >
-                        {label}
-                    </Link>
-                );
-            })}
-        </div>
-    );
-}
-
 const pad = (n) => String(n).padStart(2, "0");
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 

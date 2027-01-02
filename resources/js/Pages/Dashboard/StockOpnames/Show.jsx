@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, Link, router, useForm } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Modal from "@/Components/Dashboard/Modal";
@@ -14,6 +15,7 @@ import {
     IconSearch,
 } from "@tabler/icons-react";
 import toast from "react-hot-toast";
+import { useFlashToasts } from "@/Components/Cooperative/ui";
 import { useAuthorization } from "@/Utils/authorization";
 
 const formatDateTime = (value) =>
@@ -49,6 +51,8 @@ export default function Show({
     availableProducts,
     productFilters,
 }) {
+    const sort = useRowSort();
+    useFlashToasts();
     const { can } = useAuthorization();
     const canEditStockOpname = can("stock-opnames-create");
     const canFinalizeStockOpname = can("stock-opnames-finalize");
@@ -232,8 +236,8 @@ export default function Show({
             {
                 preserveScroll: true,
                 onSuccess: () => toast.success("Stock opname difinalisasi"),
-                onError: () =>
-                    toast.error("Gagal finalize. Periksa item yang belum valid."),
+                onError: (errors) =>
+                    toast.error(Object.values(errors)[0] || "Gagal finalize. Periksa item yang belum valid.", { duration: 8000 }),
             }
         );
     };
@@ -271,6 +275,11 @@ export default function Show({
                             Dibuat oleh {stockOpname.creator?.name || "-"} •{" "}
                             {formatDateTime(stockOpname.created_at)}
                         </p>
+                        {stockOpname.count_at && (
+                            <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+                                Stok per {formatDateTime(stockOpname.count_at)}. Penjualan sesudahnya tidak ikut dikoreksi.
+                            </p>
+                        )}
                         {!isDraft && (
                             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                                 Difinalisasi oleh {stockOpname.finalizer?.name || "-"} •{" "}
@@ -338,8 +347,8 @@ export default function Show({
                         <Table>
                             <Table.Thead>
                                 <tr>
-                                    <Table.Th>Produk</Table.Th>
-                                    <Table.Th>Stok Sistem</Table.Th>
+                                    <Table.Th><SortLink by="product.title" on={sort} table="items">Produk</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="system_stock" on={sort} table="items">Stok Sistem</SortLink></Table.Th>
                                     <Table.Th>Stok Fisik</Table.Th>
                                     <Table.Th>Selisih</Table.Th>
                                     <Table.Th>Alasan</Table.Th>
@@ -348,7 +357,7 @@ export default function Show({
                             </Table.Thead>
                             <Table.Tbody>
                                 {localItems.length > 0 ? (
-                                    localItems.map((item) => {
+                                    sort.rows("items", localItems).map((item) => {
                                         const difference = Number(item.difference || 0);
                                         const isDifferent =
                                             item.physical_stock !== null && difference !== 0;

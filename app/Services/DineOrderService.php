@@ -9,7 +9,6 @@ use App\Models\ProductWarehouse;
 use App\Models\Transaction;
 use App\Services\Cooperative\PayrollReceivableService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class DineOrderService
@@ -60,7 +59,7 @@ class DineOrderService
                 'cashier_shift_id' => $shift->id,
                 'warehouse_id' => $warehouseId,
                 'customer_id' => $order->customer_id,
-                'invoice' => 'TRX-'.strtoupper(Str::random(10)),
+                'invoice' => DocumentNumber::invoice(),
                 'cash' => 0,
                 'change' => 0,
                 'discount' => 0,
@@ -87,19 +86,7 @@ class DineOrderService
                     'discount_total' => 0,
                 ]);
 
-                if ($product->is_composite) {
-                    $totalBuyPrice = $product->components->sum(
-                        fn ($component) => $component->buy_price * (float) $component->pivot->qty
-                    ) * (int) $item->qty;
-                } else {
-                    $totalBuyPrice = $product->buy_price * (int) $item->qty * (float) ($item->conversion_factor ?? 1);
-                }
-
-                $transaction->profits()->create([
-                    'transaction_id' => $transaction->id,
-                    'total' => $lineTotal - ($detail->kantin_cost ?? (int) $totalBuyPrice),
-                ]);
-
+                $stockCost = 0;
                 if ($product->is_composite) {
                     foreach ($product->components as $component) {
                         $componentQty = (int) round((float) $component->pivot->qty * (int) $item->qty);
@@ -132,6 +119,7 @@ class DineOrderService
                             notes: "Pesanan dine-in #{$order->id} (komponen komposit {$product->title})",
                             userId: $userId,
                         );
+                        $stockCost += app(BatchService::class)->consumeForSale($detail, $component, $warehouseId, $componentQty, $available);
                     }
                 } elseif (! $product->is_kantin) { // barang kantin: stok tidak dihitung
                     $baseQty = $item->baseQuantity();
@@ -165,8 +153,14 @@ class DineOrderService
                         userId: $userId,
                     );
 
-                    app(BatchService::class)->consumeForSale($detail, $product, $warehouseId, $baseQty, $available);
+                    $stockCost = app(BatchService::class)->consumeForSale($detail, $product, $warehouseId, $baseQty, $available);
                 }
+
+                $detail->update(['stock_cost' => $detail->kantin_cost ?? $stockCost]);
+                $transaction->profits()->create([
+                    'transaction_id' => $transaction->id,
+                    'total' => $lineTotal - ($detail->kantin_cost ?? $stockCost),
+                ]);
             }
 
             $order->update([

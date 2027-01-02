@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Head, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import InputSelect from "@/Components/Dashboard/InputSelect";
 import Pagination from "@/Components/Dashboard/Pagination";
 import {
@@ -243,7 +244,7 @@ const ProfitReport = ({
                                     </label>
                                     <input
                                         type="text"
-                                        placeholder="TRX-..."
+                                        placeholder="00001/KSR/I/27"
                                         value={filterData.invoice}
                                         onChange={(e) =>
                                             handleChange(
@@ -318,27 +319,13 @@ const ProfitReport = ({
                                         <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase">
                                             No
                                         </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase">
-                                            Invoice
-                                        </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase">
-                                            Tanggal
-                                        </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase">
-                                            Kasir
-                                        </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase">
-                                            Pelanggan
-                                        </th>
-                                        <th className="px-4 py-4 text-center text-xs font-semibold text-slate-500 uppercase">
-                                            Item
-                                        </th>
-                                        <th className="px-4 py-4 text-right text-xs font-semibold text-slate-500 uppercase">
-                                            Penjualan
-                                        </th>
-                                        <th className="px-4 py-4 text-right text-xs font-semibold text-slate-500 uppercase">
-                                            Profit
-                                        </th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase"><SortLink by="invoice">Invoice</SortLink></th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase"><SortLink by="created_at">Tanggal</SortLink></th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase"><SortLink by="cashier.name">Kasir</SortLink></th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 uppercase"><SortLink by="customer.name">Pelanggan</SortLink></th>
+                                        <th className="px-4 py-4 text-center text-xs font-semibold text-slate-500 uppercase"><SortLink by="total_items">Item</SortLink></th>
+                                        <th className="px-4 py-4 text-right text-xs font-semibold text-slate-500 uppercase"><SortLink by="grand_total">Penjualan</SortLink></th>
+                                        <th className="px-4 py-4 text-right text-xs font-semibold text-slate-500 uppercase"><SortLink by="total_profit">Profit</SortLink></th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -456,7 +443,7 @@ const ProfitReport = ({
                     </div>
                 )}
 
-                {links.length > 3 && <Pagination links={links} />}
+                <Pagination links={links} />
             </div>
         </>
     );

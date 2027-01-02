@@ -16,6 +16,7 @@ class StockOpnameItem extends Model
         'physical_stock',
         'difference',
         'adjustment_reason',
+        'stock_cost',
     ];
 
     protected $casts = [
@@ -25,6 +26,7 @@ class StockOpnameItem extends Model
         'system_stock' => 'integer',
         'physical_stock' => 'integer',
         'difference' => 'integer',
+        'stock_cost' => 'integer',
     ];
 
     public function stockOpname()

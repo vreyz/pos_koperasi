@@ -32,6 +32,7 @@ class CustomerSegmentController extends Controller
             ->when($filters['type'], fn ($query, $type) => $query->where('type', $type))
             ->orderBy('type')
             ->orderBy('name')
+            ->tap(fn ($q) => $this->sorted($q, ['name', 'type', 'memberships_count', 'is_active']))
             ->paginate($this->perPage())->withQueryString()
             ->withQueryString();
 

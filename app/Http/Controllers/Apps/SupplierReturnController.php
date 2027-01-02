@@ -10,6 +10,7 @@ use App\Models\SupplierReturn;
 use App\Services\OutletAccessService;
 use App\Services\SupplierReturnService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class SupplierReturnController extends Controller
@@ -39,7 +40,7 @@ class SupplierReturnController extends Controller
             ->when($filters['supplier'], fn ($q, $s) => $q->where('supplier_id', $s))
             ->when($filters['search'], fn ($q, $s) => $q->where('document_number', 'like', "%{$s}%"));
 
-        $returns = $query->paginate($this->perPage())->withQueryString();
+        $returns = $query->tap(fn ($q) => $this->sorted($q, ['document_number', 'supplier.name', 'status', 'items_count', 'returned_at' => DB::raw('coalesce(returned_at, created_at)'), 'creator.name']))->paginate($this->perPage())->withQueryString();
         $suppliers = Supplier::orderBy('name')->get(['id', 'name']);
 
         return Inertia::render('Dashboard/SupplierReturns/Index', [

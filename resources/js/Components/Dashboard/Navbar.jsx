@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useState } from "react";
 import { usePage } from "@inertiajs/react";
 import {
+    IconLayout2,
     IconMenu2,
     IconMoon,
     IconSun,
@@ -19,7 +20,19 @@ export default function Navbar({ toggleSidebar, themeSwitcher, darkMode }) {
     const { url, props } = usePage();
     const { auth, storeProfile } = props;
     const { start: startTour, isActive: tourActive } = useTour("dashboard");
-    const currentTitle = findActiveItem(Menu(), url)?.title || "Dashboard";
+    // Termasuk menu yang disembunyikan, supaya judul dan warnanya tetap benar bila halamannya dibuka.
+    const sections = Menu({ includeHidden: true });
+    const activeItem = findActiveItem(sections, url);
+    const section = sections.find((s) => s.details.includes(activeItem)) || sections[0];
+    const currentTitle = activeItem?.title || "Dashboard";
+
+    // Warna kelompok menu dipasang di <html> supaya dialog (di luar halaman) ikut berwarna.
+    useLayoutEffect(() => {
+        document.documentElement.dataset.section = section.key;
+        return () => {
+            delete document.documentElement.dataset.section;
+        };
+    }, [section.key]);
 
     const storeName = storeProfile?.name || "KASIR";
     const storeInitial = storeName?.charAt(0)?.toUpperCase() || "K";
@@ -37,7 +50,7 @@ export default function Navbar({ toggleSidebar, themeSwitcher, darkMode }) {
         <header
             className="sticky top-0 z-30 h-14 flex items-center justify-between px-4 md:px-6
             bg-white dark:bg-slate-900
-            border-b-2 border-accent-500/70
+            border-b-[3px] border-section
             transition-colors duration-200"
         >
             {/* Left Section */}
@@ -64,9 +77,17 @@ export default function Navbar({ toggleSidebar, themeSwitcher, darkMode }) {
                 {/* Current Page Title */}
                 <div className="hidden md:flex items-center">
                     <div className="w-px h-6 bg-slate-200 dark:bg-slate-700 mr-4" />
-                    <h1 className="text-base font-semibold text-slate-800 dark:text-slate-200">
-                        {currentTitle}
-                    </h1>
+                    <span className="mr-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-section text-white">
+                        {section.icon || <IconLayout2 size={20} strokeWidth={1.5} />}
+                    </span>
+                    <div>
+                        {section.icon && (
+                            <p className="text-[11px] font-semibold leading-tight text-section dark:text-menu">{section.title}</p>
+                        )}
+                        <h1 className="text-base font-semibold leading-tight text-slate-800 dark:text-slate-200">
+                            {currentTitle}
+                        </h1>
+                    </div>
                 </div>
             </div>
 

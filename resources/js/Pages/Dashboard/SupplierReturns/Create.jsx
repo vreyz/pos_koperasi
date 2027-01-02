@@ -70,7 +70,7 @@ export default function Create({ suppliers, goodsReceivings, products }) {
                 product_title: grItem.product?.title || "Produk #" + grItem.product_id,
                 product_sku: grItem.product?.sku || "-",
                 qty_returned: 1,
-                unit_price: Number(grItem.purchase_order_item?.unit_price) || 0,
+                unit_price: Number((grItem.unit_price ?? grItem.purchase_order_item?.unit_price)) || 0,
                 reason: "",
                 notes: "",
             },
@@ -205,7 +205,7 @@ export default function Create({ suppliers, goodsReceivings, products }) {
                                                         {grItem.product?.title || "Produk #" + grItem.product_id}
                                                     </p>
                                                     <p className="text-xs text-slate-500">
-                                                        {grItem.product?.sku || "-"} &bull; Harga: {formatCurrency(grItem.purchase_order_item?.unit_price || 0)}
+                                                        {grItem.product?.sku || "-"} &bull; Harga: {formatCurrency((grItem.unit_price ?? grItem.purchase_order_item?.unit_price) || 0)}
                                                     </p>
                                                 </div>
                                                 <span className="text-xs text-primary-600">+ Tambah</span>

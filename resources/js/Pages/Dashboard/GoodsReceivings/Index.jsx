@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
@@ -60,7 +61,7 @@ export default function Index({ receivings, filters }) {
                         type="text"
                         value={filters.search || ""}
                         onChange={(e) => handleFilterChange("search", e.target.value)}
-                        placeholder="Cari nomor dokumen..."
+                        placeholder="Cari nomor dokumen atau nota pemasok..."
                         className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 pr-11 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     />
                     <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-slate-400">
@@ -73,11 +74,12 @@ export default function Index({ receivings, filters }) {
                 <Table>
                     <Table.Thead>
                         <tr>
-                            <Table.Th>Dokumen</Table.Th>
-                            <Table.Th>PO Referensi</Table.Th>
-                            <Table.Th>Supplier</Table.Th>
-                            <Table.Th>Tanggal Terima</Table.Th>
-                            <Table.Th>Diterima Oleh</Table.Th>
+                            <Table.Th><SortLink by="document_number">Dokumen</SortLink></Table.Th>
+                            <Table.Th><SortLink by="purchaseOrder.document_number">PO Referensi</SortLink></Table.Th>
+                            <Table.Th><SortLink by="supplier.name">Supplier</SortLink></Table.Th>
+                            <Table.Th><SortLink by="supplier_invoice">Nota Pemasok</SortLink></Table.Th>
+                            <Table.Th><SortLink by="received_at">Tanggal Terima</SortLink></Table.Th>
+                            <Table.Th><SortLink by="receiver.name">Diterima Oleh</SortLink></Table.Th>
                             <Table.Th className="w-24 text-center">Aksi</Table.Th>
                         </tr>
                     </Table.Thead>
@@ -99,6 +101,7 @@ export default function Index({ receivings, filters }) {
                                         </Link>
                                     </Table.Td>
                                     <Table.Td>{gr.supplier?.name || "-"}</Table.Td>
+                                    <Table.Td>{gr.supplier_invoice || "-"}</Table.Td>
                                     <Table.Td>{formatDateTime(gr.received_at)}</Table.Td>
                                     <Table.Td>{gr.receiver?.name || "-"}</Table.Td>
                                     <Table.Td className="text-center">
@@ -112,7 +115,7 @@ export default function Index({ receivings, filters }) {
                                 </tr>
                             ))
                         ) : (
-                            <Table.Empty colSpan={6} message={
+                            <Table.Empty colSpan={7} message={
                                 <div className="text-slate-500 dark:text-slate-400">
                                     Belum ada penerimaan barang.
                                 </div>
@@ -126,7 +129,7 @@ export default function Index({ receivings, filters }) {
                 </Table>
             </Table.Card>
 
-            {receivings.last_page > 1 && <Pagination links={receivings.links} />}
+            <Pagination links={receivings.links} />
         </>
     );
 }

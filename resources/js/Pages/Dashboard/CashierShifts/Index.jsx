@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import { MoneyInput } from "@/Components/Cooperative/inputs";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
@@ -416,13 +417,13 @@ export default function Index({
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Kasir</Table.Th>
-                                <Table.Th>Status</Table.Th>
-                                <Table.Th>Buka</Table.Th>
-                                <Table.Th>Tutup</Table.Th>
-                                <Table.Th>Saat Buka</Table.Th>
-                                <Table.Th>Seharusnya</Table.Th>
-                                <Table.Th>Selisih</Table.Th>
+                                <Table.Th><SortLink by="user.name">Kasir</SortLink></Table.Th>
+                                <Table.Th><SortLink by="status">Status</SortLink></Table.Th>
+                                <Table.Th><SortLink by="opened_at">Buka</SortLink></Table.Th>
+                                <Table.Th><SortLink by="closed_at">Tutup</SortLink></Table.Th>
+                                <Table.Th><SortLink by="opening_cash">Saat Buka</SortLink></Table.Th>
+                                <Table.Th><SortLink by="expected_cash">Seharusnya</SortLink></Table.Th>
+                                <Table.Th><SortLink by="cash_difference">Selisih</SortLink></Table.Th>
                                 <Table.Th className="w-24 text-center">Aksi</Table.Th>
                             </tr>
                         </Table.Thead>
@@ -492,7 +493,7 @@ export default function Index({
                 </Table.Card>
                 </div>
 
-                {shifts.last_page > 1 && <Pagination links={shifts.links} />}
+                <Pagination links={shifts.links} />
             </div>
         </>
     );

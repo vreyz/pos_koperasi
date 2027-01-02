@@ -172,7 +172,7 @@ class AdvancedSalesInsightsController extends Controller
                 COALESCE(ws.current_stock, p.stock) as current_stock,
                 SUM(td.qty) as qty_sold,
                 SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total,
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total,
                 MAX(t.created_at) as last_sold_at
             ')
             ->joinSub(
@@ -208,7 +208,7 @@ class AdvancedSalesInsightsController extends Controller
                 td.product_id,
                 SUM(td.qty) as qty_sold,
                 SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total,
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total,
                 MAX(t.created_at) as last_sold_at
             ')
             ->joinSub(
@@ -272,7 +272,7 @@ class AdvancedSalesInsightsController extends Controller
                 c.name as category_name,
                 SUM(td.qty) as qty_sold,
                 SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total
             ')
             ->joinSub(
                 DB::table('transaction_details')
@@ -307,7 +307,7 @@ class AdvancedSalesInsightsController extends Controller
                 COALESCE(c.name, \'Tanpa Kategori\') as category_name,
                 SUM(td.qty) as qty_sold,
                 SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total
             ')
             ->joinSub(
                 DB::table('transaction_details')
@@ -707,12 +707,9 @@ class AdvancedSalesInsightsController extends Controller
                 'voucher_discount_total' => (int) (clone $historyQuery)
                     ->where('type', LoyaltyPointHistory::TYPE_VOUCHER)
                     ->sum('amount_delta'),
-                'tier_distribution' => [
-                    'regular' => $members->where('loyalty_tier', 'regular')->count(),
-                    'silver' => $members->where('loyalty_tier', 'silver')->count(),
-                    'gold' => $members->where('loyalty_tier', 'gold')->count(),
-                    'platinum' => $members->where('loyalty_tier', 'platinum')->count(),
-                ],
+                'tier_distribution' => collect(Customer::MEMBER_TYPES)
+                    ->mapWithKeys(fn (string $label, string $type) => [$type => Customer::where('loyalty_tier', $type)->count()])
+                    ->all(),
                 'voucher_summary' => [
                     'active' => $vouchers->filter(fn (CustomerVoucher $voucher) => $voucher->currentStatusLabel() === 'active')->count(),
                     'scheduled' => $vouchers->filter(fn (CustomerVoucher $voucher) => $voucher->currentStatusLabel() === 'scheduled')->count(),

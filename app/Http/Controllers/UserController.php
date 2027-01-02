@@ -29,7 +29,8 @@ class UserController extends Controller
             ->when(request()->search, fn ($query) => $query->where('name', 'like', '%'.request()->search.'%'))
             ->select('id', 'name', 'avatar', 'email')
             ->latest()
-            ->paginate(7)
+            ->tap(fn ($q) => $this->sorted($q, ['name', 'role' => fn ($q) => DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'model_has_roles.role_id')->selectRaw('min(roles.name)')->where('model_type', User::class)->whereColumn('model_id', 'users.id')]))
+            ->paginate($this->perPage())
             ->withQueryString();
 
         // render view

@@ -1,6 +1,7 @@
 import React from "react";
 import { roleLabel } from "@/Utils/roles";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortSelect } from "@/Components/Dashboard/Sort";
 import { Head, useForm, usePage } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Input from "@/Components/Dashboard/Input";
@@ -200,11 +201,14 @@ export default function Index() {
             </div>
 
             {/* Search */}
-            <div className="mb-4 w-full sm:w-80">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+                <div className="w-full sm:w-80">
                 <Search
                     url={route("roles.index")}
                     placeholder="Cari akses group..."
                 />
+                </div>
+                <SortSelect options={[["name", "Nama"]]} />
             </div>
 
             {/* Modal */}
@@ -297,7 +301,7 @@ export default function Index() {
                 </div>
             )}
 
-            {roles.last_page !== 1 && <Pagination links={roles.links} />}
+            <Pagination links={roles.links} />
         </>
     );
 }

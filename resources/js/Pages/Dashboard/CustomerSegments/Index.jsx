@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Pagination from "@/Components/Dashboard/Pagination";
@@ -66,10 +67,10 @@ export default function Index({ segments, filters }) {
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Segment</Table.Th>
-                                <Table.Th>Tipe</Table.Th>
-                                <Table.Th>Anggota</Table.Th>
-                                <Table.Th>Status</Table.Th>
+                                <Table.Th><SortLink by="name">Segment</SortLink></Table.Th>
+                                <Table.Th><SortLink by="type">Tipe</SortLink></Table.Th>
+                                <Table.Th><SortLink by="memberships_count">Anggota</SortLink></Table.Th>
+                                <Table.Th><SortLink by="is_active">Status</SortLink></Table.Th>
                                 <Table.Th className="w-36 text-center">Aksi</Table.Th>
                             </tr>
                         </Table.Thead>
@@ -132,7 +133,7 @@ export default function Index({ segments, filters }) {
                     </Table>
                 </Table.Card>
 
-                {segments.last_page > 1 && <Pagination links={segments.links} />}
+                <Pagination links={segments.links} />
             </div>
         </>
     );

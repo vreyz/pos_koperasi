@@ -10,10 +10,14 @@ class TransactionDetailBatchAllocation extends Model
         'transaction_detail_id',
         'product_batch_id',
         'qty',
+        'unit_cost',
+        'qty_returned',
     ];
 
     protected $casts = [
         'qty' => 'integer',
+        'unit_cost' => 'float',
+        'qty_returned' => 'integer',
     ];
 
     public function transactionDetail()

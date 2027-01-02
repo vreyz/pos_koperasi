@@ -1,6 +1,6 @@
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { Head, useForm } from "@inertiajs/react";
-import { IconDeviceFloppy, IconGift, IconMedal } from "@tabler/icons-react";
+import { IconDeviceFloppy, IconGift } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 
 const formatNumber = (value) => String(value ?? 0);
@@ -11,10 +11,6 @@ export default function Loyalty({ settings }) {
         enable_redeem: Boolean(settings.enable_redeem),
         earn_rate_amount: formatNumber(settings.earn_rate_amount),
         redeem_point_value: formatNumber(settings.redeem_point_value),
-        tiers: settings.tiers.reduce((accumulator, tier) => {
-            accumulator[tier.key] = formatNumber(tier.minimum_total_spent);
-            return accumulator;
-        }, {}),
     });
 
     const submit = (event) => {
@@ -36,7 +32,7 @@ export default function Loyalty({ settings }) {
                         Loyalty Settings
                     </h1>
                     <p className="text-sm text-slate-500 dark:text-slate-400">
-                        Atur earn rate, redeem value, dan threshold tier member.
+                        Atur perolehan dan nilai tukar poin. Poin hanya untuk Anggota Koperasi.
                     </p>
                 </div>
 
@@ -44,7 +40,7 @@ export default function Loyalty({ settings }) {
                     onSubmit={submit}
                     className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
                 >
-                    <div className="grid gap-6 lg:grid-cols-2">
+                    <div>
                         <section className="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
                             <div className="mb-4 flex items-center gap-3">
                                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-100 text-primary-600 dark:bg-primary-950/40 dark:text-primary-300">
@@ -137,47 +133,6 @@ export default function Loyalty({ settings }) {
                                     )}
                                 </div>
                             </div>
-                        </section>
-
-                        <section className="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
-                            <div className="mb-4 flex items-center gap-3">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300">
-                                    <IconMedal size={22} />
-                                </div>
-                                <div>
-                                    <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                                        Threshold Tier
-                                    </h2>
-                                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                                        Threshold ini akan menentukan upgrade dan downgrade tier.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                {settings.tiers.map((tier) => (
-                                    <div key={tier.key}>
-                                        <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                            {tier.label}
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            value={data.tiers[tier.key] || ""}
-                                            onChange={(event) =>
-                                                setData("tiers", {
-                                                    ...data.tiers,
-                                                    [tier.key]: event.target.value,
-                                                })
-                                            }
-                                            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                        />
-                                    </div>
-                                ))}
-                            </div>
-                            {errors.tiers && (
-                                <p className="mt-3 text-xs text-rose-500">{errors.tiers}</p>
-                            )}
                         </section>
                     </div>
 

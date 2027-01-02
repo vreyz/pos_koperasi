@@ -14,7 +14,6 @@ use App\Services\Cooperative\ShuVoucherService;
 use App\Support\Checkout\CheckoutContext;
 use App\Support\Checkout\CheckoutResult;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CheckoutService
@@ -108,7 +107,7 @@ class CheckoutService
                 'cashier_shift_id' => $activeShift->id,
                 'warehouse_id' => $activeShift->warehouse_id,
                 'customer_id' => $ctx->customer?->id,
-                'invoice' => 'TRX-'.strtoupper(Str::random(10)),
+                'invoice' => DocumentNumber::invoice(),
                 'cash' => $ctx->useTenders ? $tenderCash : $ctx->cashAmount,
                 'change' => $ctx->useTenders ? $tenderChange : max(0, $ctx->cashAmount - $grandTotal),
                 'discount' => $appliedManualDiscount,
@@ -196,6 +195,7 @@ class CheckoutService
             $detail = $transaction->details()->create([
                 'transaction_id' => $transaction->id,
                 'product_id' => $cart->product_id,
+                'item_name' => $cart->item_name,
                 'unit_id' => $cart->unit_id,
                 'conversion_factor' => $cart->conversion_factor,
                 'qty' => $cart->qty,
@@ -212,24 +212,8 @@ class CheckoutService
 
             $product = Product::find($cart->product_id);
 
-            // HPP follows base-unit cost: cart qty is in the selling unit, buy_price is per base unit.
-            if ($product->is_composite) {
-                $totalBuyPrice = $product->components->sum(
-                    fn ($component) => $component->buy_price * (float) $component->pivot->qty
-                ) * $cart->qty;
-            } else {
-                $totalBuyPrice = $product->buy_price * $cart->qty * (float) ($cart->conversion_factor ?? 1);
-            }
-            $lineShare = $subtotalAfterPromo > 0 ? $lineTotal / $subtotalAfterPromo : 0;
-            $allocatedManualDiscount = (int) round($appliedManualDiscount * $lineShare);
-            $netSellPrice = max(0, $lineTotal - $allocatedManualDiscount);
-            $profits = $netSellPrice - ($detail->kantin_cost ?? $totalBuyPrice);
-
-            $transaction->profits()->create([
-                'transaction_id' => $transaction->id,
-                'total' => $profits,
-            ]);
-
+            // Modal = harga beli lot yang benar-benar terpotong (FIFO), dalam satuan dasar.
+            $stockCost = 0;
             if ($product->is_composite) {
                 $product->load('components');
                 foreach ($product->components as $component) {
@@ -264,6 +248,7 @@ class CheckoutService
                         notes: "Penjualan {$transaction->invoice} (komponen komposit {$product->title})",
                         userId: $userId,
                     );
+                    $stockCost += $this->batchService->consumeForSale($detail, $component, $warehouseId, $componentQty, $stockBefore);
                 }
             } elseif (! $product->is_kantin) { // barang kantin: stok tidak dihitung
                 $baseQty = (int) round($cart->qty * (float) ($cart->conversion_factor ?? 1));
@@ -299,10 +284,19 @@ class CheckoutService
                     userId: $userId,
                 );
 
-                if ($warehouseId) {
-                    app(BatchService::class)->consumeForSale($detail, $product, $warehouseId, $baseQty, $stockBefore);
-                }
+                $stockCost = $this->batchService->consumeForSale($detail, $product, $warehouseId, $baseQty, $stockBefore);
             }
+
+            $lineShare = $subtotalAfterPromo > 0 ? $lineTotal / $subtotalAfterPromo : 0;
+            $allocatedManualDiscount = (int) round($appliedManualDiscount * $lineShare);
+            $netSellPrice = max(0, $lineTotal - $allocatedManualDiscount);
+            $profits = $netSellPrice - ($detail->kantin_cost ?? $stockCost);
+
+            $detail->update(['stock_cost' => $detail->kantin_cost ?? $stockCost]);
+            $transaction->profits()->create([
+                'transaction_id' => $transaction->id,
+                'total' => $profits,
+            ]);
         }
     }
 }

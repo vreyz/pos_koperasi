@@ -1,6 +1,8 @@
+import { MEMBER_TYPE_LABELS, memberTypeLabel } from "@/Utils/memberType";
 import React, { useState } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
-import { Head, usePage, Link, router } from "@inertiajs/react";
+import { SortLink, SortSelect } from "@/Components/Dashboard/Sort";
+import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import {
     IconCirclePlus,
@@ -15,11 +17,11 @@ import {
     IconUpload,
     IconDownload,
 } from "@tabler/icons-react";
-import Search from "@/Components/Dashboard/Search";
+import { btn, inputBase, useFlashToasts } from "@/Components/Cooperative/ui";
+import { phoneLocal } from "@/Utils/phone";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
 import { useAuthorization } from "@/Utils/authorization";
-import toast from "react-hot-toast";
 
 // Customer Card for Grid View
 function CustomerCard({ customer, canUpdate, canDelete }) {
@@ -50,9 +52,7 @@ function CustomerCard({ customer, canUpdate, canDelete }) {
                         </h3>
                         <div className="mt-1 flex flex-wrap gap-1">
                             <span className="inline-flex rounded-full bg-primary-100 px-2 py-0.5 text-[11px] font-semibold text-primary-700 dark:bg-primary-950/40 dark:text-primary-300">
-                                {customer.is_loyalty_member
-                                    ? customer.loyalty_tier
-                                    : "non-member"}
+                                {memberTypeLabel(customer.loyalty_tier)}
                             </span>
                             <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                 {customer.loyalty_points || 0} poin
@@ -67,7 +67,7 @@ function CustomerCard({ customer, canUpdate, canDelete }) {
                 {customer.no_telp && (
                     <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
                         <IconPhone size={16} />
-                        <span>{customer.no_telp}</span>
+                        <span>{phoneLocal(customer.no_telp)}</span>
                     </div>
                 )}
                 {customer.address && (
@@ -110,7 +110,13 @@ function CustomerCard({ customer, canUpdate, canDelete }) {
     );
 }
 
-export default function Index({ customers }) {
+const clean = (values) => Object.fromEntries(Object.entries(values).filter(([, v]) => v));
+
+export default function Index({ customers, filters: rawFilters, types = [] }) {
+    useFlashToasts();
+    const filters = Array.isArray(rawFilters) ? {} : rawFilters || {};
+    const [search, setSearch] = useState(filters.search || "");
+    const apply = (patch) => router.get(route("customers.index"), clean({ ...filters, search, ...patch }), { preserveState: true, preserveScroll: true });
     const { can } = useAuthorization();
     const [viewMode, setViewMode] = useState("grid");
     const canCreateCustomers = can("customers-create");
@@ -133,29 +139,16 @@ export default function Index({ customers }) {
                             pelanggan terdaftar
                         </p>
                     </div>
-                    {canCreateCustomers && (
-                        <div className="flex items-center gap-2">
-                            <a
-                                href={route("export.customers")}
-                                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            >
-                                <IconDownload size={18} />
-                                Export
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can("customers-export") && (
+                            <a href={route("customers.export", clean(filters))} className={btn.secondary} title="Sesuai saringan. Bisa diubah di Excel lalu diunggah lagi.">
+                                <IconDownload size={18} /> Unduh Excel
                             </a>
-                            <button
-                                type="button"
-                                onClick={() => document.getElementById("import-customers-input")?.click()}
-                                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            >
-                                <IconUpload size={18} />
-                                Import
-                            </button>
-                            <input id="import-customers-input" type="file" accept=".xlsx,.xls,.csv" className="hidden"
-                                onChange={function(e) {
-                                    const file = e.target.files && e.target.files[0];
-                                    if (file) router.post(route("import.customers"), { file });
-                                }}
-                            />
+                        )}
+                        {can("customers-import") && (
+                            <Link href={route("customers.import")} className={btn.secondary}><IconUpload size={18} /> Unggah Excel</Link>
+                        )}
+                        {canCreateCustomers && (
                             <Button
                             type={"link"}
                             icon={
@@ -170,20 +163,28 @@ export default function Index({ customers }) {
                             label={"Tambah Pelanggan"}
                             href={route("customers.create")}
                         />
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
             </div>
 
             {/* Toolbar */}
             <div className="mb-4 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
-                <div className="w-full sm:w-80">
-                    <Search
-                        url={route("customers.index")}
-                        placeholder="Cari pelanggan..."
-                    />
-                </div>
+                <form className="flex flex-1 flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); apply({ search }); }}>
+                    <input className={inputBase + " w-full sm:w-72"} placeholder="Cari nama, NIP, no. HP, no. anggota…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    <select className={inputBase} value={filters.tier || ""} onChange={(e) => apply({ tier: e.target.value })}>
+                        <option value="">Semua kategori</option>
+                        {Object.entries(MEMBER_TYPE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                    <select className={inputBase} value={filters.type || ""} onChange={(e) => apply({ type: e.target.value })}>
+                        <option value="">Semua jenis pegawai</option>
+                        {types.map((t) => <option key={t}>{t}</option>)}
+                        <option value="bukan">Bukan pegawai</option>
+                    </select>
+                    <button type="submit" className={btn.secondary}>Cari</button>
+                </form>
                 <div className="flex items-center gap-2">
+                    {viewMode === "grid" && <SortSelect options={[["name", "Nama"], ["loyalty_tier", "Kategori"], ["created_at", "Tanggal dibuat"]]} />}
                     <button
                         onClick={() => setViewMode("grid")}
                         className={`p-2.5 rounded-lg transition-colors ${
@@ -230,10 +231,10 @@ export default function Index({ customers }) {
                             <Table.Thead>
                                 <tr>
                                     <Table.Th className="w-10">No</Table.Th>
-                                    <Table.Th>Pelanggan</Table.Th>
-                                    <Table.Th>Loyalty</Table.Th>
-                                    <Table.Th>No. Telepon</Table.Th>
-                                    <Table.Th>Alamat</Table.Th>
+                                    <Table.Th><SortLink by="name">Pelanggan</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="loyalty_tier">Kategori Member</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="no_telp">No. Telepon</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="address">Alamat</SortLink></Table.Th>
                                     <Table.Th></Table.Th>
                                 </tr>
                             </Table.Thead>
@@ -279,9 +280,7 @@ export default function Index({ customers }) {
                                         <Table.Td>
                                             <div className="flex flex-col">
                                                 <span className="text-xs font-semibold text-primary-600 dark:text-primary-300">
-                                                    {customer.is_loyalty_member
-                                                        ? customer.loyalty_tier
-                                                        : "non-member"}
+                                                    {memberTypeLabel(customer.loyalty_tier)}
                                                 </span>
                                                 <span className="text-xs text-slate-500 dark:text-slate-400">
                                                     {customer.loyalty_points ||
@@ -292,7 +291,7 @@ export default function Index({ customers }) {
                                         </Table.Td>
                                         <Table.Td>
                                             <span className="text-sm text-slate-600 dark:text-slate-400">
-                                                {customer.no_telp || "-"}
+                                                {phoneLocal(customer.no_telp) || "-"}
                                             </span>
                                         </Table.Td>
                                         <Table.Td>
@@ -378,9 +377,7 @@ export default function Index({ customers }) {
                 </div>
             )}
 
-            {customers.last_page !== 1 && (
-                <Pagination links={customers.links} />
-            )}
+            <Pagination links={customers.links} />
         </>
     );
 }

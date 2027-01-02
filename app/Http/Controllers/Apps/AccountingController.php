@@ -13,12 +13,15 @@ use App\Services\Accounting\AutoJournalService;
 use App\Services\Accounting\DefaultChart;
 use App\Services\Accounting\EventCatalog;
 use App\Services\Accounting\JournalService;
+use App\Services\Accounting\KantinDaily;
 use App\Services\Accounting\ReportService;
 use App\Services\Consignment\DocumentNumber;
+use App\Services\Cooperative\Signers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /** Menu Akuntansi: jurnal, catat kejadian, buku besar, neraca saldo, laporan, COA, saldo awal. */
@@ -66,7 +69,8 @@ class AccountingController extends Controller
             ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('description', 'like', "%{$s}%")->orWhere('number', 'like', "%{$s}%")))
             ->with(['lines' => fn ($q) => $q->with(['account:id,code,name', 'customer:id,name'])->orderByDesc('debit'), 'creator:id,name', 'reversedBy:id,number,reversal_of_id', 'reversalOf:id,number'])
             ->orderByDesc('date')->orderByDesc('id')
-            ->paginate(25)->withQueryString();
+            ->tap(fn ($q) => $this->sorted($q, ['date', 'number', 'description']))
+            ->paginate($this->perPage(25))->withQueryString();
 
         $entries->getCollection()->transform(function (JournalEntry $e) {
             $lines = $e->lines;
@@ -118,7 +122,7 @@ class AccountingController extends Controller
             'note' => ['nullable', 'string', 'max:200'],
         ]);
         if (isset(EventCatalog::AUTO_CODES[$data['event']]) && AutoJournalService::enabledFor($data['date'])) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['event' => 'Mulai '.Carbon::parse(AutoJournalService::autoFrom())->translatedFormat('j F Y')
+            throw ValidationException::withMessages(['event' => 'Mulai '.Carbon::parse(AutoJournalService::autoFrom())->translatedFormat('j F Y')
                 .' kejadian ini dijurnal otomatis dari menu '.EventCatalog::AUTO_CODES[$data['event']].'. Catat di menu tersebut supaya tidak dobel.']);
         }
         $entries = $this->catalog->build($data['event'], $data['values'] ?? [], $data['date']);
@@ -336,16 +340,31 @@ class AccountingController extends Controller
             ->map(fn ($l) => ['id' => $l->id, 'date' => substr((string) $l->date, 0, 10), 'number' => $l->number, 'description' => $l->description, 'amount' => (int) $l->debit]);
         $kantinIds = app(AutoJournalService::class)->kantinWarehouseIds();
 
+        // Histori per hari untuk satu bulan, lengkap dengan invoicenya.
+        $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('month')) ? $request->query('month') : ($year === now()->year ? now()->format('Y-m') : "{$year}-12");
+        $start = "{$month}-01";
+        $end = Carbon::parse($start)->endOfMonth()->toDateString();
+        $billed = KantinDaily::overlapping($start, $end)->get();
+        $daily = array_map(function ($d) use ($billed) {
+            $inv = $billed->first(fn ($i) => $i->period_from->toDateString() <= $d['date'] && $i->period_to->toDateString() >= $d['date']);
+
+            return [...$d, 'auto' => AutoJournalService::enabledFor($d['date']), 'invoice' => $inv ? ['id' => $inv->id, 'number' => $inv->number, 'status' => $inv->status, 'total' => $inv->total, 'sales' => $inv->sales,
+                'one_day' => $inv->period_from->equalTo($inv->period_to)] : null];
+        }, app(KantinDaily::class)->days($start, $end));
+
         return Inertia::render('Dashboard/Accounting/Kantin', [
             ...$this->common(),
             'year' => $year,
             'opening' => $opening,
             'months' => array_values($months),
+            'month' => $month,
+            'daily' => $daily,
             'payments' => $payments,
             'kantinShare' => EventCatalog::kantinShare(),
             'kantinWarehouses' => Warehouse::whereIn('id', $kantinIds)->orderBy('name')->pluck('name'),
             'autoFrom' => AutoJournalService::autoFrom(),
             'invoices' => KantinInvoice::where('year', $year)->orderByDesc('date')->orderByDesc('seq')->get(),
+            'signers' => app(Signers::class)->all(),
             'nextInvoiceNumber' => DocumentNumber::next('kantin', now()->toDateString()),
             'lastInvoice' => KantinInvoice::latest('id')->first(['payee_name', 'payee_bank', 'payee_account', 'signer', 'period_to']),
             'today' => now()->toDateString(),

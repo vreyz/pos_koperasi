@@ -45,6 +45,7 @@ class AuditLogController extends Controller
                 });
             })
             ->latest('created_at')
+            ->tap(fn ($q) => $this->sorted($q, ['created_at', 'user.name', 'module', 'event', 'target_label', 'description']))
             ->paginate($this->perPage())
             ->withQueryString();
 

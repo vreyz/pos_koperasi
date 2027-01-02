@@ -48,7 +48,7 @@ class DineOrderController extends Controller
 
         foreach ($items as $item) {
             $product = $productModels->get($item['product_id']);
-            if (! $product) {
+            if (! $product || $product->open_price) { // harga bebas hanya bisa diisi kasir
                 continue;
             }
 

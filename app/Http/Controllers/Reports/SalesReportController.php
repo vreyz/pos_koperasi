@@ -45,7 +45,8 @@ class SalesReportController extends Controller
         )->orderByDesc('created_at');
 
         $transactions = (clone $baseListQuery)
-            ->paginate(10)
+            ->tap(fn ($q) => $this->sorted($q, ['invoice', 'created_at', 'customer.name', 'cashier.name', 'total_items', 'grand_total', 'total_profit']))
+            ->paginate($this->perPage(10))
             ->withQueryString();
 
         $aggregateQuery = $this->applyFilters(Transaction::query(), $filters, $warehouseIds);

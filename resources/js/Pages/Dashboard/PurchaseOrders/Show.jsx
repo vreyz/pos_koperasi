@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
@@ -9,6 +10,7 @@ import {
     IconCheck,
     IconCircleX,
     IconPackage,
+    IconPrinter,
     IconShoppingCart,
     IconTruckDelivery,
 } from "@tabler/icons-react";
@@ -49,6 +51,7 @@ const statusBadge = (status) => {
 };
 
 export default function Show({ order }) {
+    const sort = useRowSort();
     const { can } = useAuthorization();
     const canEdit = can("purchase-orders-update");
     const canCreateReceiving = can("goods-receivings-create");
@@ -98,7 +101,16 @@ export default function Show({ order }) {
                             <p className="text-sm text-slate-500">Dipesan: {formatDateTime(order.ordered_at)}</p>
                         )}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        <a
+                            href={route("purchase-orders.print", order.id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                            <IconPrinter size={18} />
+                            Cetak PO
+                        </a>
                         {canPlace && (
                             <Button
                                 type="button"
@@ -139,17 +151,17 @@ export default function Show({ order }) {
                         <Table>
                             <Table.Thead>
                                 <tr>
-                                    <Table.Th>Produk</Table.Th>
-                                    <Table.Th>Qty Dipesan</Table.Th>
-                                    <Table.Th>Qty Diterima</Table.Th>
-                                    <Table.Th>Sisa</Table.Th>
-                                    <Table.Th>Harga Satuan</Table.Th>
-                                    <Table.Th>Subtotal</Table.Th>
+                                    <Table.Th><SortLink by="product.title" on={sort} table="items">Produk</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="qty_ordered" on={sort} table="items">Qty Dipesan</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="qty_received" on={sort} table="items">Qty Diterima</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="sisa" on={sort} table="items">Sisa</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="unit_price" on={sort} table="items">Harga Satuan</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="subtotal" on={sort} table="items">Subtotal</SortLink></Table.Th>
                                 </tr>
                             </Table.Thead>
                             <Table.Tbody>
                                 {order.items.length > 0 ? (
-                                    order.items.map((item) => {
+                                    sort.rows("items", order.items, { sisa: (r) => r.qty_ordered - r.qty_received, subtotal: (r) => r.qty_ordered * r.unit_price }).map((item) => {
                                         const remaining = item.qty_ordered - item.qty_received;
                                         return (
                                             <tr key={item.id} className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50">
@@ -192,14 +204,14 @@ export default function Show({ order }) {
                             <Table>
                                 <Table.Thead>
                                     <tr>
-                                        <Table.Th>Dokumen</Table.Th>
-                                        <Table.Th>Tanggal Terima</Table.Th>
-                                        <Table.Th>Item</Table.Th>
+                                        <Table.Th><SortLink by="document_number" on={sort} table="receipts">Dokumen</SortLink></Table.Th>
+                                        <Table.Th><SortLink by="received_at" on={sort} table="receipts">Tanggal Terima</SortLink></Table.Th>
+                                        <Table.Th><SortLink by="items.length" on={sort} table="receipts">Item</SortLink></Table.Th>
                                         <Table.Th>Aksi</Table.Th>
                                     </tr>
                                 </Table.Thead>
                                 <Table.Tbody>
-                                    {order.goods_receivings.map((gr) => (
+                                    {sort.rows("receipts", order.goods_receivings).map((gr) => (
                                         <tr key={gr.id} className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                             <Table.Td className="font-medium">{gr.document_number}</Table.Td>
                                             <Table.Td>{formatDateTime(gr.received_at)}</Table.Td>

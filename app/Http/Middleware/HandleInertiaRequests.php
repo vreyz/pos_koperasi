@@ -13,6 +13,7 @@ use App\Models\Receivable;
 use App\Models\Setting;
 use App\Models\Transaction;
 use App\Services\CashierShiftService;
+use App\Services\ListExport;
 use App\Services\OutletAccessService;
 use App\Services\PayableAgingService;
 use App\Services\ReceivableService;
@@ -59,6 +60,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => $request->hasSession() ? $request->session()->get('success') : null,
                 'error' => $request->hasSession() ? $request->session()->get('error') : null,
             ],
+            'canDownloadList' => fn () => ListExport::supports($request->route()?->getName()),
             'hiddenMenus' => fn () => $request->user() ? MenuSettingController::hidden() : [],
             'locale' => [
                 'current' => app()->getLocale(),

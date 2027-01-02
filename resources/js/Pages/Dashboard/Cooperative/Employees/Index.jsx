@@ -4,34 +4,27 @@ import DashboardLayout from "@/Layouts/DashboardLayout";
 import SortableTable, { useFilteredRows } from "@/Components/Cooperative/SortableTable";
 import Modal from "@/Components/Modal";
 import { IconAlertTriangle, IconDownload, IconId, IconPencil, IconPlus, IconTrash, IconUpload } from "@tabler/icons-react";
+import PersonFields, { personData } from "@/Components/PersonFields";
+import { MEMBER_TYPE_LABELS, memberTypeLabel } from "@/Utils/memberType";
+import { phoneLocal } from "@/Utils/phone";
 import { useAuthorization } from "@/Utils/authorization";
-import { Badge, Field, PageHeader, Panel, Stat, btn, inputBase, inputClass, rupiah, td, th, useFlashToasts } from "@/Components/Cooperative/ui";
-
-const EMPTY = { nip: "", name: "", employee_type: "PNS", rank: "", grade: "", position: "", work_unit: "", employment_status: "AKTIF", active_from: "", active_until: "", aliases: "" };
+import { Badge, PageHeader, Panel, Stat, btn, rupiah, useFlashToasts } from "@/Components/Cooperative/ui";
 
 const statusColor = (status) =>
     status === "AKTIF" ? "green" : ["MUTASI", "PENSIUN", "KELUAR"].includes(status) ? "amber" : "gray";
 
-export default function Index({ employees, types, statuses, summary }) {
+export default function Index({ employees, types, statuses, provinces, summary }) {
     const view = useFilteredRows(employees, (e) => e.id); // kartu jumlah pegawai ikut saringan tabel
     useFlashToasts();
     const { can } = useAuthorization();
     const [editing, setEditing] = useState(null);
-    const [form, setForm] = useState(EMPTY);
+    const [form, setForm] = useState(() => personData(null));
     const [errors, setErrors] = useState({});
 
     const open = (employee) => {
         setErrors({});
         setEditing(employee || "new");
-        setForm(
-            employee
-                ? {
-                      ...EMPTY,
-                      ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, employee[k] ?? ""])),
-                      aliases: (employee.aliases || []).map((a) => a.alias).join(", "),
-                  }
-                : EMPTY
-        );
+        setForm(personData(employee, { employee_type: "PNS", employment_status: "AKTIF" }));
     };
 
     const submit = (e) => {
@@ -55,15 +48,15 @@ export default function Index({ employees, types, statuses, summary }) {
                 subtitle="Satu data pegawai (kunci: NIP) dipakai bersama oleh kasir POS, simpanan, dan SHU."
                 actions={
                     <>
-                        <a href={route("employees.export")} className={btn.secondary} title="Format sama dengan template impor: unggah ulang memperbarui data (kunci NIP), tidak dobel.">
-                            <IconDownload size={18} /> Unduh pegawai
+                        <a href={route("employees.export", view.filtered ? { ids: view.shown.map((e) => e.id).join(",") } : {})} className={btn.secondary} title="Sesuai saringan. Bisa diubah di Excel lalu diunggah lagi; data lama diganti, tidak dobel.">
+                            <IconDownload size={18} /> Unduh Excel
                         </a>
                         <a href={route("cooperative-members.export")} className={btn.secondary} title="Anggota koperasi = pembayar simpanan pokok/wajib/sukarela (otomatis).">
                             <IconDownload size={18} /> Unduh anggota
                         </a>
                         {can("employees-import") && (
                             <Link href={route("employees.import")} className={btn.secondary}>
-                                <IconUpload size={18} /> Impor Excel
+                                <IconUpload size={18} /> Unggah Excel
                             </Link>
                         )}
                         {can("employees-create") && (
@@ -93,7 +86,8 @@ export default function Index({ employees, types, statuses, summary }) {
                     rowKey={(e) => e.id}
                     onFilter={view.onFilter}
                     initialSort={{ key: "name", dir: "asc" }}
-                    emptyText="Belum ada data pegawai. Gunakan Impor Excel untuk memasukkan daftar pegawai."
+                    download={false}
+                    emptyText="Belum ada data pegawai. Gunakan Unggah Excel untuk memasukkan daftar pegawai."
                     columns={[
                         {
                             key: "nip", label: "NIP", filter: "text", value: (e) => e.nip || "",
@@ -108,6 +102,8 @@ export default function Index({ employees, types, statuses, summary }) {
                                 </>
                             ),
                         },
+                        { key: "member", label: "Keanggotaan", filter: "select", options: Object.entries(MEMBER_TYPE_LABELS).map(([value, label]) => ({ value, label })), value: (e) => e.loyalty_tier, render: (e) => memberTypeLabel(e.loyalty_tier) },
+                        { key: "phone", label: "No. HP / WA", filter: "text", value: (e) => phoneLocal(e.no_telp), render: (e) => phoneLocal(e.no_telp) || <span className="text-slate-400">—</span> },
                         { key: "type", label: "Jenis", filter: "select", options: types.map((t) => ({ value: t, label: t })), value: (e) => e.employee_type, render: (e) => <Badge color={e.employee_type === "PPNPN" ? "blue" : "gray"}>{e.employee_type}</Badge> },
                         { key: "unit", label: "Unit / Jabatan", filter: "text", value: (e) => `${e.work_unit || ""} ${e.position || ""}`, render: (e) => <><div>{e.work_unit || "-"}</div><div className="text-xs text-slate-500">{[e.position, e.grade].filter(Boolean).join(" · ")}</div></> },
                         {
@@ -131,46 +127,7 @@ export default function Index({ employees, types, statuses, summary }) {
             <Modal show={editing !== null} onClose={() => setEditing(null)} maxWidth="2xl">
                 <form onSubmit={submit} className="space-y-4 p-6">
                     <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{editing === "new" ? "Tambah Pegawai" : "Ubah Pegawai"}</h2>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Nama" error={errors.name}>
-                            <input className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-                        </Field>
-                        <Field label="NIP" error={errors.nip} hint="Kosongkan untuk PPNPN tanpa NIP">
-                            <input className={inputClass + " font-mono"} value={form.nip} onChange={(e) => setForm({ ...form, nip: e.target.value })} />
-                        </Field>
-                        <Field label="Jenis pegawai" error={errors.employee_type}>
-                            <select className={inputClass} value={form.employee_type} onChange={(e) => setForm({ ...form, employee_type: e.target.value })}>
-                                {types.map((t) => <option key={t}>{t}</option>)}
-                            </select>
-                        </Field>
-                        <Field label="Status" error={errors.employment_status} hint="AKTIF, MUTASI, PENSIUN, KELUAR, dll.">
-                            <input className={inputClass} list="employment-statuses" value={form.employment_status} onChange={(e) => setForm({ ...form, employment_status: e.target.value.toUpperCase() })} />
-                            <datalist id="employment-statuses">
-                                {["AKTIF", "MUTASI", "PENSIUN", "KELUAR", ...statuses].filter((v, i, a) => a.indexOf(v) === i).map((s) => <option key={s} value={s} />)}
-                            </datalist>
-                        </Field>
-                        <Field label="Unit kerja" error={errors.work_unit}>
-                            <input className={inputClass} value={form.work_unit} onChange={(e) => setForm({ ...form, work_unit: e.target.value })} />
-                        </Field>
-                        <Field label="Jabatan" error={errors.position}>
-                            <input className={inputClass} value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
-                        </Field>
-                        <Field label="Pangkat" error={errors.rank}>
-                            <input className={inputClass} value={form.rank} onChange={(e) => setForm({ ...form, rank: e.target.value })} />
-                        </Field>
-                        <Field label="Golongan" error={errors.grade}>
-                            <input className={inputClass} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} />
-                        </Field>
-                        <Field label="Aktif sejak" error={errors.active_from} hint="Kosongkan bila tidak tahu">
-                            <input type="date" className={inputClass} value={form.active_from} onChange={(e) => setForm({ ...form, active_from: e.target.value })} />
-                        </Field>
-                        <Field label="Aktif sampai" error={errors.active_until} hint="Tanggal mutasi/pensiun/keluar. Kosong = masih aktif. Menentukan hak SHU per tahun.">
-                            <input type="date" className={inputClass} value={form.active_until} onChange={(e) => setForm({ ...form, active_until: e.target.value })} />
-                        </Field>
-                    </div>
-                    <Field label="Nama lain / alias" error={errors.aliases} hint="Pisahkan dengan koma. Contoh: ADHI, ADHI Y, ADHI YOGA — dipakai untuk mencocokkan nama di Excel penjualan & simpanan.">
-                        <textarea className={inputClass} rows={2} value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} />
-                    </Field>
+                    <PersonFields data={form} set={(patch) => setForm((f) => ({ ...f, ...patch }))} errors={errors} types={types} statuses={statuses} provinces={provinces} requireType />
                     <div className="flex justify-end gap-2">
                         <button type="button" onClick={() => setEditing(null)} className={btn.secondary}>Batal</button>
                         <button type="submit" className={btn.primary}>Simpan</button>

@@ -29,11 +29,14 @@ class MemberController extends Controller
         $search = trim((string) $request->string('search')->value());
         $tier = trim((string) $request->string('tier')->value());
 
+        // Memilih satu kategori menampilkan semua orang di kategori itu, termasuk yang bukan anggota.
         $baseQuery = Customer::query()
-            ->where(function ($query) {
-                $query
-                    ->where('is_loyalty_member', true)
-                    ->orWhereNotNull('member_code');
+            ->when($tier === '', function ($query) {
+                $query->where(function ($members) {
+                    $members
+                        ->where('is_loyalty_member', true)
+                        ->orWhereNotNull('member_code');
+                });
             })
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($customerQuery) use ($search) {
@@ -45,10 +48,10 @@ class MemberController extends Controller
             ->when($tier !== '', function ($query) use ($tier) {
                 $query->where('loyalty_tier', $tier);
             })
-            ->when($status === 'active', function ($query) {
+            ->when($tier === '' && $status === 'active', function ($query) {
                 $query->where('is_loyalty_member', true);
             })
-            ->when($status === 'inactive', function ($query) {
+            ->when($tier === '' && $status === 'inactive', function ($query) {
                 $query
                     ->where('is_loyalty_member', false)
                     ->whereNotNull('member_code');
@@ -56,6 +59,7 @@ class MemberController extends Controller
 
         $members = (clone $baseQuery)
             ->latest()
+            ->tap(fn ($q) => $this->sorted($q, ['name', 'loyalty_tier', 'loyalty_points', 'loyalty_total_spent', 'loyalty_transaction_count', 'last_purchase_at']))
             ->paginate($this->perPage())->withQueryString()
             ->withQueryString();
 
@@ -237,25 +241,11 @@ class MemberController extends Controller
 
     private function memberPayloadFromRequest(Request $request, ?Customer $customer = null): array
     {
-        $isMember = $request->boolean('is_loyalty_member', true);
-        $existingTier = $customer?->loyalty_tier ?? LoyaltyService::TIER_REGULAR;
-        $requestedTier = $request->input('loyalty_tier', $existingTier);
-
-        if ($isMember) {
-            return [
-                'is_loyalty_member' => true,
-                'member_code' => $customer?->member_code ?? $this->loyaltyService->issueMemberCode(),
-                'loyalty_tier' => $requestedTier,
-                'loyalty_member_since' => $customer?->loyalty_member_since ?? now(),
-            ];
-        }
-
-        return [
-            'is_loyalty_member' => false,
-            'member_code' => $customer?->member_code,
-            'loyalty_tier' => $customer?->loyalty_tier ?? $requestedTier,
-            'loyalty_member_since' => $customer?->loyalty_member_since,
-        ];
+        return $this->loyaltyService->membershipPayload(
+            $request->only(['loyalty_tier', 'is_loyalty_member']),
+            $customer,
+            Customer::MEMBER_ANGGOTA
+        );
     }
 
     private function buildStats(Customer $customer)

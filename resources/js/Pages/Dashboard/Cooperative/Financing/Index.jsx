@@ -58,6 +58,7 @@ export default function Index({ type, typeLabel, financings, statusLabels, summa
             label: "Pemohon",
             filter: "text",
             value: (f) => `${f.customer?.name} ${f.customer?.nip || ""} ${f.number || ""}`,
+            exportAs: [["Nama", (f) => f.customer?.name], ["NIP", (f) => f.customer?.nip], ["Nomor", (f) => f.number]],
             render: (f) => (
                 <Link href={route("financing.show", f.id)} className="block">
                     <span className="font-medium text-primary-600 hover:underline">{f.customer?.name}</span>
@@ -70,7 +71,7 @@ export default function Index({ type, typeLabel, financings, statusLabels, summa
         { key: "principal", label: type === "barang" ? "Harga barang" : "Nominal", align: "right", filter: "number", value: (f) => f.principal, render: (f) => rupiah(f.principal) },
         { key: "income", label: type === "barang" ? "Bagi hasil + biaya" : "Biaya formulir", align: "right", filter: "number", value: (f) => f.admin_fee + f.margin_amount, render: (f) => rupiah(f.admin_fee + f.margin_amount) },
         { key: "installment", label: "Cicilan / bln", align: "right", value: (f) => f.installment, render: (f) => <>{rupiah(f.installment)}<div className="text-xs text-slate-500">{f.tenor} bulan</div></> },
-        { key: "paid", label: "Terbayar", align: "right", value: (f) => (f.tenor ? f.paid_count / f.tenor : 0), render: (f) => (f.status === "berjalan" || f.status === "lunas" ? `${f.paid_count}/${f.tenor}` : "-") },
+        { key: "paid", label: "Terbayar", align: "right", value: (f) => (f.tenor ? f.paid_count / f.tenor : 0), exportAs: [["Angsuran Terbayar", (f) => f.paid_count], ["Tenor", (f) => f.tenor]], render: (f) => (f.status === "berjalan" || f.status === "lunas" ? `${f.paid_count}/${f.tenor}` : "-") },
         { key: "outstanding", label: "Sisa", align: "right", filter: "number", value: (f) => Number(f.outstanding || 0), render: (f) => (f.outstanding ? <span className="font-semibold">{rupiah(f.outstanding)}</span> : "-") },
         {
             key: "status",

@@ -30,6 +30,7 @@ class DineMenuController extends Controller
             ->get();
 
         $products = Product::where('is_active', true)
+            ->where('open_price', false) // harganya hanya bisa diisi kasir
             ->where(function ($query) use ($outlet) {
                 $query->where('stock', '>', 0)->orWhere('is_kantin', true); // stok barang kantin tidak dihitung
                 if ($outlet) {

@@ -4,7 +4,7 @@ import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconFlag, IconDeviceFloppy } from "@tabler/icons-react";
 import { Badge, Field, PageHeader, Panel, btn, inputClass, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
 import { NumberInput } from "@/Components/Cooperative/inputs";
-import { AccountingTabs, idr, fmtDate } from "@/Components/Accounting/shared";
+import { idr, fmtDate } from "@/Components/Accounting/shared";
 import { useAuthorization } from "@/Utils/authorization";
 
 /** Isian ditulis menurut saldo normal (positif = normal); disimpan sebagai debit positif. */
@@ -29,7 +29,6 @@ export default function Opening({ accounts, entry, values, groups }) {
         <>
             <Head title="Saldo Awal" />
             <PageHeader icon={IconFlag} title="Saldo Awal" subtitle="Saldo neraca saat mulai memakai buku besar di aplikasi (mis. dari LK 31 Desember 2025)." />
-            <AccountingTabs />
             <Panel>
                 <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4 dark:border-slate-800">
                     <Field label="Per tanggal"><input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} disabled={!manage} /></Field>

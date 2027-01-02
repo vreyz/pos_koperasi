@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, usePage, router, useForm } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import {
@@ -16,6 +17,7 @@ import { useAuthorization } from "@/Utils/authorization";
 import toast from "react-hot-toast";
 
 export default function Index({ areas }) {
+    const sort = useRowSort();
     const { can } = useAuthorization();
     const canCreate = can("dine-tables-create");
     const canUpdate = can("dine-tables-access");
@@ -102,14 +104,14 @@ export default function Index({ areas }) {
                         <Table.Thead>
                             <tr>
                                 <Table.Th className="w-10">No</Table.Th>
-                                <Table.Th>Nama Area</Table.Th>
-                                <Table.Th>Jumlah Meja</Table.Th>
-                                <Table.Th>Status</Table.Th>
+                                <Table.Th><SortLink by="name" on={sort} table="list">Nama Area</SortLink></Table.Th>
+                                <Table.Th><SortLink by="tables.length" on={sort} table="list">Jumlah Meja</SortLink></Table.Th>
+                                <Table.Th><SortLink by="is_active" on={sort} table="list">Status</SortLink></Table.Th>
                                 <Table.Th></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
-                            {areas.map((area, i) => (
+                            {sort.rows("list", areas).map((area, i) => (
                                 <tr
                                     className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                                     key={area.id}

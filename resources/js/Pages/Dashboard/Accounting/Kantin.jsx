@@ -5,7 +5,8 @@ import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconToolsKitchen2, IconPrinter, IconTrash, IconPlus } from "@tabler/icons-react";
 import { Badge, Field, MONTHS, PageHeader, Panel, Stat, btn, inputBase, inputClass, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
 import { MoneyInput } from "@/Components/Cooperative/inputs";
-import { AccountingTabs, idr, fmtDate } from "@/Components/Accounting/shared";
+import SignerSelect from "@/Components/Cooperative/SignerSelect";
+import { idr, fmtDate } from "@/Components/Accounting/shared";
 
 const pct = (a, b) => (b ? ((100 * a) / b).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + "%" : "-");
 
@@ -13,7 +14,7 @@ const pct = (a, b) => (b ? ((100 * a) / b).toLocaleString("id-ID", { maximumFrac
  * Rekap kantin: penjualan (uang muka), bagi hasil koperasi, bagian penjaga, transfer ke penjaga, sisa hutang,
  * dan porsi aktual per bulan. Persen bagi hasil bisa diubah di sini.
  */
-export default function Kantin({ year, opening, months, payments, kantinShare, kantinWarehouses, autoFrom, invoices = [], nextInvoiceNumber, lastInvoice, today }) {
+export default function Kantin({ year, opening, months, payments, month, daily = [], kantinShare, kantinWarehouses, autoFrom, invoices = [], nextInvoiceNumber, lastInvoice, today, signers = [] }) {
     useFlashToasts();
     const { can } = useAuthorization();
     const [share, setShare] = useState(kantinShare);
@@ -31,13 +32,14 @@ export default function Kantin({ year, opening, months, payments, kantinShare, k
                 subtitle="Penjualan kantin dicatat sebagai uang muka, lalu dibagi: bagi hasil koperasi dan bagian penjaga kantin (hutang). Bagian penjaga ditransfer berkala."
                 actions={<button type="button" className={btn.secondary} onClick={() => window.print()}><IconPrinter size={16} /> Cetak</button>}
             />
-            <AccountingTabs />
             <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
                 <button type="button" className={btn.secondary} onClick={() => goYear(year - 1)}>‹ {year - 1}</button>
                 <button type="button" className={btn.secondary} onClick={() => goYear(year + 1)}>{year + 1} ›</button>
                 {can("accounting-create") && <><Link className={btn.primary} href={route("accounting.record", { division: "toko", event: "TK-15" })}>Catat penjualan kantin (rekap)</Link>
                 <Link className={btn.primary} href={route("accounting.record", { division: "toko", event: "TK-16" })}>Catat transfer ke penjaga</Link></>}
             </div>
+
+            <DailyHistory month={month} rows={daily} today={today} />
 
             <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
                 <Stat label="Penjualan kantin" value={idr(tot.sales)} />
@@ -101,7 +103,7 @@ export default function Kantin({ year, opening, months, payments, kantinShare, k
                 </p>
             </Panel>
 
-            <KantinInvoices invoices={invoices} nextNumber={nextInvoiceNumber} last={lastInvoice} today={today} share={kantinShare} autoFrom={autoFrom} />
+            <KantinInvoices invoices={invoices} nextNumber={nextInvoiceNumber} last={lastInvoice} today={today} signers={signers} share={kantinShare} autoFrom={autoFrom} />
 
             <div className="grid gap-4 lg:grid-cols-2">
                 <Panel title="Transfer ke penjaga kantin">
@@ -146,16 +148,98 @@ const addDays = (iso, n) => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-/** Invoice kantin mingguan: penjualan − fee koperasi − potongan = dibayar ke penjaga (nomor NN/BC-KKJ/BULAN/YYYY). */
-function KantinInvoices({ invoices, nextNumber, last, today, share, autoFrom }) {
-    const { canAny, can } = useAuthorization();
+/** Tanggal & sumber uang pembayaran invoice; tunai tercatat sebagai kas keluar laci. */
+function PayForm({ invoice, today, onDone }) {
+    const form = useForm({ paid_at: today, cash_account: "11102" });
+    return (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); form.post(route("accounting.kantin.invoices.pay", invoice.id), { preserveScroll: true, onSuccess: onDone }); }}>
+            <p className="w-full text-sm">Bayar <b>{invoice.number}</b>: <b>{idr(invoice.total)}</b></p>
+            <Field label="Tanggal bayar" error={form.errors.paid_at}><input type="date" className={inputClass} value={form.data.paid_at} onChange={(e) => form.setData("paid_at", e.target.value)} /></Field>
+            <Field label="Dibayar dari" error={form.errors.cash_account || form.errors.invoice}>
+                <select className={inputClass} value={form.data.cash_account} onChange={(e) => form.setData("cash_account", e.target.value)}>
+                    <option value="11102">Rekening BSI (transfer)</option>
+                    <option value="11104">Kas toko (tunai dari laci)</option>
+                </select>
+            </Field>
+            <button type="submit" className={btn.primary} disabled={form.processing}>Simpan pembayaran</button>
+            <button type="button" className={btn.secondary} onClick={onDone}>Batal</button>
+        </form>
+    );
+}
+
+/** Histori kantin per hari dari kasir, dengan tombol invoice dan bayar di tiap tanggal. */
+function DailyHistory({ month, rows, today }) {
+    const { canAny } = useAuthorization();
     const canMake = canAny(["accounting-create", "kantin-manage"]);
+    const canPay = canAny(["accounting-create", "kantin-pay"]);
+    const [paying, setPaying] = useState(null);
+    const form = useForm({});
+    const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+    const go = (m) => m && router.get(route("accounting.kantin"), { year: m.slice(0, 4), month: m }, { preserveScroll: true });
+    const make = (date) => { form.transform(() => ({ date })); form.post(route("accounting.kantin.invoices.day"), { preserveScroll: true }); };
+    const num = `${td} text-right font-mono`;
+    return (
+        <Panel className="mb-4" title="Histori per hari" actions={<input type="month" aria-label="Bulan" className={inputBase} value={month} onChange={(e) => go(e.target.value)} />}>
+            {(form.errors.date || form.errors.period_from) && <p className="px-3 pt-2 text-sm text-danger-600">{form.errors.date || form.errors.period_from}</p>}
+            <div className="overflow-x-auto">
+                <table className="w-full">
+                    <thead className="bg-slate-50 dark:bg-slate-800/50">
+                        <tr>
+                            <th className={th}>Tanggal</th>
+                            <th className={th}>Invoice</th>
+                            {["Tunai", "QRIS & lainnya", "Potong gaji", "Retur", "Jumlah", "Komisi koperasi", "Hutang ke ibu kantin"].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {rows.map((r) => (
+                            <React.Fragment key={r.date}>
+                                <tr>
+                                    <td className={td}>{fmtDate(r.date)}</td>
+                                    <td className={td}>
+                                        {r.invoice ? (
+                                            <span className="flex items-center gap-2">
+                                                <a className="inline-flex items-center gap-1 font-mono text-xs font-medium text-primary-600" href={route("accounting.kantin.invoices.print", r.invoice.id)} target="_blank" rel="noreferrer"><IconPrinter size={14} /> {r.invoice.number}</a>
+                                                {r.invoice.status === "paid" ? <Badge color="green">dibayar</Badge> : <Badge color="amber">belum dibayar</Badge>}
+                                                {r.invoice.status !== "paid" && canPay && r.invoice.one_day && <button type="button" className={btn.secondary} onClick={() => setPaying(r.invoice.id)}>Bayar</button>}
+                                                {r.invoice.one_day && r.invoice.sales !== r.sales && <span className="text-xs text-danger-600">Penjualan berubah {idr(r.sales - r.invoice.sales)} sesudah invoice dibuat{r.invoice.status !== "paid" ? "; hapus lalu buat lagi" : ""}</span>}
+                                            </span>
+                                        ) : !r.auto ? <span className="text-xs text-slate-500">sebelum pencatatan otomatis</span>
+                                            : canMake && r.keeper > 0 ? <button type="button" className={btn.primary} disabled={form.processing} onClick={() => make(r.date)}>Buat invoice</button>
+                                                : <span className="text-xs text-slate-500">belum ada</span>}
+                                    </td>
+                                    {["cash", "other", "payroll", "returns", "sales", "commission"].map((k) => <td key={k} className={num}>{idr(r[k])}</td>)}
+                                    <td className={`${num} font-semibold`}>{idr(r.keeper)}</td>
+                                </tr>
+                                {paying && r.invoice?.id === paying && r.invoice.status !== "paid" && <tr><td colSpan={9} className="bg-slate-50 p-3 dark:bg-slate-800/50"><PayForm invoice={r.invoice} today={today} onDone={() => setPaying(null)} /></td></tr>}
+                            </React.Fragment>
+                        ))}
+                        {rows.length ? (
+                            <tr className="font-semibold">
+                                <td className={td}>Jumlah</td>
+                                <td className={td} />
+                                {["cash", "other", "payroll", "returns", "sales", "commission", "keeper"].map((k) => <td key={k} className={num}>{idr(sum(k))}</td>)}
+                            </tr>
+                        ) : <tr><td colSpan={9} className="p-4 text-center text-sm text-slate-500">Belum ada penjualan kantin di bulan ini.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
+            <p className="px-3 py-2 text-xs text-slate-500">Uang penjualan kantin adalah titipan milik ibu kantin. Pendapatan koperasi hanya komisinya.</p>
+        </Panel>
+    );
+}
+
+/** Invoice kantin per periode: penjualan − fee koperasi − potongan = dibayar ke penjaga (nomor NN/BC-KKJ/BULAN/YYYY). */
+function KantinInvoices({ invoices, nextNumber, last, today, signers, share, autoFrom }) {
+    const { canAny } = useAuthorization();
+    const canMake = canAny(["accounting-create", "kantin-manage"]);
+    const canPay = canAny(["accounting-create", "kantin-pay"]);
     const from = last?.period_to ? addDays(String(last.period_to).slice(0, 10), 1) : today;
     const form = useForm({
         number: nextNumber, date: today, period_from: from, period_to: addDays(from, 4), sales: 0, fee_percent: share, deductions: [],
         payee_name: last?.payee_name || "", payee_bank: last?.payee_bank || "", payee_account: last?.payee_account || "", signer: last?.signer || "",
     });
-    const [pay, setPay] = useState({ id: null, paid_at: today, cash_account: "11102" });
+    const [payId, setPayId] = useState(null);
+    const paying = invoices.find((v) => v.id === payId && v.status !== "paid");
     const d = form.data;
     const fee = Math.round((Number(d.sales) * Number(d.fee_percent || 0)) / 100);
     const total = Number(d.sales) - fee - d.deductions.reduce((s, x) => s + Number(x.amount || 0), 0);
@@ -181,7 +265,7 @@ function KantinInvoices({ invoices, nextNumber, last, today, share, autoFrom }) 
     };
 
     return (
-        <Panel className="mb-4" title="Invoice kantin">
+        <Panel className="mb-4" title="Invoice kantin (beberapa hari sekaligus atau dengan potongan)">
             {canMake && <form className="grid gap-3 p-3 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); form.post(route("accounting.kantin.invoices.store"), { preserveScroll: true }); }}>
                 <Field label="Tanggal invoice"><input type="date" className={inputClass} value={d.date} onChange={(e) => setDate(e.target.value)} /></Field>
                 <Field label="Nomor" error={form.errors.number} hint="Urut per tahun; boleh diubah"><input className={inputClass} value={d.number} onChange={(e) => form.setData("number", e.target.value)} /></Field>
@@ -206,7 +290,7 @@ function KantinInvoices({ invoices, nextNumber, last, today, share, autoFrom }) 
                 <Field label="Rekening tujuan: nama"><input className={inputClass} value={d.payee_name} onChange={(e) => form.setData("payee_name", e.target.value)} /></Field>
                 <Field label="Bank"><input className={inputClass} value={d.payee_bank} onChange={(e) => form.setData("payee_bank", e.target.value)} /></Field>
                 <Field label="No. rekening"><input className={inputClass} value={d.payee_account} onChange={(e) => form.setData("payee_account", e.target.value)} /></Field>
-                <Field label="Penanda tangan"><input className={inputClass} value={d.signer} onChange={(e) => form.setData("signer", e.target.value)} /></Field>
+                <Field label="Penanda tangan"><SignerSelect signers={signers} className={inputClass} value={d.signer} onChange={(v) => form.setData("signer", v)} /></Field>
                 <div className="md:col-span-4"><button type="submit" className={btn.primary} disabled={form.processing}>Buat invoice</button></div>
             </form>}
             <div className="overflow-x-auto border-t border-slate-100 dark:border-slate-800">
@@ -223,7 +307,7 @@ function KantinInvoices({ invoices, nextNumber, last, today, share, autoFrom }) 
                                     <a className="mr-3 inline-flex items-center gap-1 text-xs font-medium text-primary-600" href={route("accounting.kantin.invoices.print", v.id)} target="_blank" rel="noreferrer"><IconPrinter size={14} /> Cetak</a>
                                     {v.status !== "paid" && canMake && (
                                         <>
-                                            {can("accounting-create") && <button type="button" className="mr-3 text-xs font-medium text-success-700" onClick={() => setPay({ ...pay, id: v.id })}>Tandai dibayar</button>}
+                                            {canPay && <button type="button" className="mr-3 text-xs font-medium text-success-700" onClick={() => setPayId(v.id)}>Tandai dibayar</button>}
                                             <button type="button" className="text-xs text-danger-600" onClick={() => confirm(`Hapus ${v.number}?`) && router.delete(route("accounting.kantin.invoices.destroy", v.id), { preserveScroll: true })}><IconTrash size={14} /></button>
                                         </>
                                     )}
@@ -234,18 +318,10 @@ function KantinInvoices({ invoices, nextNumber, last, today, share, autoFrom }) 
                     </tbody>
                 </table>
             </div>
-            {pay.id && (
-                <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 p-3 dark:border-slate-800">
-                    <Field label="Tanggal bayar"><input type="date" className={inputClass} value={pay.paid_at} onChange={(e) => setPay({ ...pay, paid_at: e.target.value })} /></Field>
-                    <Field label="Dibayar dari">
-                        <select className={inputClass} value={pay.cash_account} onChange={(e) => setPay({ ...pay, cash_account: e.target.value })}>
-                            <option value="11102">Rekening BSI (transfer)</option>
-                            <option value="11104">Kas toko (tunai)</option>
-                        </select>
-                    </Field>
-                    <button type="button" className={btn.primary} onClick={() => router.post(route("accounting.kantin.invoices.pay", pay.id), { paid_at: pay.paid_at, cash_account: pay.cash_account }, { preserveScroll: true, onSuccess: () => setPay({ ...pay, id: null }) })}>Simpan pembayaran</button>
-                    <button type="button" className={btn.secondary} onClick={() => setPay({ ...pay, id: null })}>Batal</button>
-                    <p className="w-full text-xs text-slate-500">Mulai {fmtDate(autoFrom)} pembayaran invoice otomatis menjadi jurnal (hutang penjaga lunas, potongan, kas keluar). Sebelumnya catat lewat "Catat transfer ke penjaga".</p>
+            {paying && (
+                <div className="border-t border-slate-100 p-3 dark:border-slate-800">
+                    <PayForm key={paying.id} invoice={paying} today={today} onDone={() => setPayId(null)} />
+                    <p className="mt-2 text-xs text-slate-500">Mulai {fmtDate(autoFrom)} pembayaran invoice otomatis menjadi jurnal (hutang penjaga lunas, potongan, kas keluar). Sebelumnya catat lewat "Catat transfer ke penjaga".</p>
                 </div>
             )}
         </Panel>

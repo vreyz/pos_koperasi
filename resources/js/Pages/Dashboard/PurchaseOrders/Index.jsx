@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
@@ -114,11 +115,11 @@ export default function Index({ orders, filters, suppliers }) {
                 <Table>
                     <Table.Thead>
                         <tr>
-                            <Table.Th>Dokumen</Table.Th>
-                            <Table.Th>Supplier</Table.Th>
-                            <Table.Th>Status</Table.Th>
-                            <Table.Th>Item</Table.Th>
-                            <Table.Th>Dibuat Oleh</Table.Th>
+                            <Table.Th><SortLink by="document_number">Dokumen</SortLink></Table.Th>
+                            <Table.Th><SortLink by="supplier.name">Supplier</SortLink></Table.Th>
+                            <Table.Th><SortLink by="status">Status</SortLink></Table.Th>
+                            <Table.Th><SortLink by="items_count">Item</SortLink></Table.Th>
+                            <Table.Th><SortLink by="creator.name">Dibuat Oleh</SortLink></Table.Th>
                             <Table.Th className="w-24 text-center">Aksi</Table.Th>
                         </tr>
                     </Table.Thead>
@@ -161,7 +162,7 @@ export default function Index({ orders, filters, suppliers }) {
                 </Table>
             </Table.Card>
 
-            {orders.last_page > 1 && <Pagination links={orders.links} />}
+            <Pagination links={orders.links} />
         </>
     );
 }

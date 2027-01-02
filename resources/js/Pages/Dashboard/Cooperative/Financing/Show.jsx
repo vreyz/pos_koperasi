@@ -7,13 +7,14 @@ import { usePage } from "@inertiajs/react";
 import { useAuthorization } from "@/Utils/authorization";
 import { Badge, Field, MONTHS, PageHeader, Panel, Stat, btn, inputClass, rupiah, td, th, useFlashToasts } from "@/Components/Cooperative/ui";
 import { MoneyInput, PercentInput } from "@/Components/Cooperative/inputs";
+import FinancingDocuments from "@/Components/Cooperative/FinancingDocuments";
 import { STATUS_COLOR } from "./Index";
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "-");
 const fmtMonth = (d) => { const x = new Date(d); return `${MONTHS[x.getMonth()]} ${x.getFullYear()}`; };
 const SOURCE = { manual: "manual", potong_gaji: "potong gaji", pelunasan: "pelunasan", import: "impor Excel" };
 
-export default function Show({ financing: f, typeLabel, statusLabels, steps, outstanding, otherActive, mutationWarning, wordTemplate, signers = { suggestions: [], defaults: {} } }) {
+export default function Show({ financing: f, typeLabel, statusLabels, steps, outstanding, otherActive, mutationWarning, wordTemplate, signers = { suggestions: [], defaults: {} }, documentTypes = [] }) {
     useFlashToasts();
     const { can } = useAuthorization();
     const me = usePage().props.auth?.user?.name || "";
@@ -169,6 +170,8 @@ export default function Show({ financing: f, typeLabel, statusLabels, steps, out
                     )}
                 </Panel>
             </div>
+
+            <FinancingDocuments financingId={f.id} documents={f.documents || []} types={documentTypes} canEdit={can("financing-create")} />
 
             {(f.bank_name || f.phone || f.family_name || f.notes) && (
                 <Panel title="Data formulir" className="mt-6">

@@ -79,7 +79,7 @@ class PriceListCheckoutTest extends TestCase
             'no_telp' => '081234567890',
             'address' => 'Jl. Test No. 1',
             'is_loyalty_member' => true,
-            'loyalty_tier' => 'gold',
+            'loyalty_tier' => 'anggota',
             'loyalty_points' => 0,
         ]);
     }

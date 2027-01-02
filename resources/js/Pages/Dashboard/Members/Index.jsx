@@ -1,5 +1,7 @@
+import { memberTypeLabel } from "@/Utils/memberType";
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import Pagination from "@/Components/Dashboard/Pagination";
 import Table from "@/Components/Dashboard/Table";
 import { Head, Link, router } from "@inertiajs/react";
@@ -127,7 +129,7 @@ export default function Index({ members, filters, tierOptions, summary }) {
                             }
                             className="h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
-                            <option value="">Semua Tier</option>
+                            <option value="">Semua Kategori</option>
                             {tierOptions.map((tier) => (
                                 <option key={tier.value} value={tier.value}>
                                     {tier.label}
@@ -142,8 +144,8 @@ export default function Index({ members, filters, tierOptions, summary }) {
                             }
                             className="h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
-                            <option value="active">Member Aktif</option>
-                            <option value="inactive">Member Nonaktif</option>
+                            <option value="active">Anggota saat ini</option>
+                            <option value="inactive">Mantan anggota</option>
                             <option value="all">Semua Status</option>
                         </select>
                     </div>
@@ -153,12 +155,12 @@ export default function Index({ members, filters, tierOptions, summary }) {
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Member</Table.Th>
-                                <Table.Th>Tier</Table.Th>
-                                <Table.Th>Poin</Table.Th>
-                                <Table.Th>Total Belanja</Table.Th>
-                                <Table.Th>Transaksi</Table.Th>
-                                <Table.Th>Terakhir Belanja</Table.Th>
+                                <Table.Th><SortLink by="name">Member</SortLink></Table.Th>
+                                <Table.Th><SortLink by="loyalty_tier">Kategori</SortLink></Table.Th>
+                                <Table.Th><SortLink by="loyalty_points">Poin</SortLink></Table.Th>
+                                <Table.Th><SortLink by="loyalty_total_spent">Total Belanja</SortLink></Table.Th>
+                                <Table.Th><SortLink by="loyalty_transaction_count">Transaksi</SortLink></Table.Th>
+                                <Table.Th><SortLink by="last_purchase_at">Terakhir Belanja</SortLink></Table.Th>
                                 <Table.Th className="w-28 text-center">
                                     Aksi
                                 </Table.Th>
@@ -184,13 +186,8 @@ export default function Index({ members, filters, tierOptions, summary }) {
                                         </Table.Td>
                                         <Table.Td>
                                             <span className="inline-flex rounded-full bg-primary-100 px-2.5 py-1 text-xs font-semibold text-primary-700 dark:bg-primary-950/40 dark:text-primary-300">
-                                                {member.loyalty_tier || "regular"}
+                                                {memberTypeLabel(member.loyalty_tier)}
                                             </span>
-                                            <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                                                {member.is_loyalty_member
-                                                    ? "Aktif"
-                                                    : "Nonaktif"}
-                                            </p>
                                         </Table.Td>
                                         <Table.Td>{member.loyalty_points || 0}</Table.Td>
                                         <Table.Td>
@@ -246,7 +243,7 @@ export default function Index({ members, filters, tierOptions, summary }) {
                     </div>
                 ) : null}
 
-                {members.last_page > 1 ? <Pagination links={members.links} /> : null}
+                <Pagination links={members.links} />
 
                 <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/60">
                     <div className="flex items-start gap-3">

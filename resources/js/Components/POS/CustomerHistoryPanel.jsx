@@ -161,10 +161,10 @@ export default function CustomerHistoryPanel({
                     <div className="flex items-center justify-center mb-1">
                         <IconCrown size={16} className="text-warning-500" />
                     </div>
-                    <p className="text-sm font-medium uppercase text-slate-700 dark:text-slate-300">
-                        {loyalty?.is_member ? loyalty.tier : "non-member"}
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        {loyalty?.tier || "-"}
                     </p>
-                    <p className="text-xs text-slate-500">Tier</p>
+                    <p className="text-xs text-slate-500">Kategori</p>
                 </div>
                 <div className="bg-white dark:bg-slate-900 p-3 text-center">
                     <div className="flex items-center justify-center mb-1">

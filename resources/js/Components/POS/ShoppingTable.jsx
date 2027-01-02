@@ -17,7 +17,7 @@ function QtyInput({ item, onQty, onScan, onDone }) {
         // 6 angka atau lebih berarti scanner menembak saat kursor di kolom jumlah, bukan jumlah barang.
         if (text.length >= 6) onScan(text);
         if (qty > 0 && text.length < 6) {
-            if (qty !== item.qty) onQty(item.product_id, qty);
+            if (qty !== item.qty) onQty(item.key, qty);
         } else {
             setText(String(item.qty));
         }
@@ -27,7 +27,7 @@ function QtyInput({ item, onQty, onScan, onDone }) {
         <input
             type="text"
             inputMode="numeric"
-            data-qty={item.product_id}
+            data-qty={item.key}
             aria-label={`Jumlah ${item.title}`}
             value={text}
             onChange={(event) => setText(event.target.value.replace(/\D/g, ""))}
@@ -80,10 +80,10 @@ export default function ShoppingTable({ items, pricing, busy, selected, onSelect
                         const discounted = unitPrice < normal;
                         return (
                             <tr
-                                key={item.product_id}
-                                data-row={item.product_id}
-                                onClick={() => onSelect(item.product_id)}
-                                className={`border-b border-slate-100 dark:border-slate-800 ${item.product_id === selected ? "bg-primary-50 dark:bg-primary-500/30" : ""}`}
+                                key={item.key}
+                                data-row={item.key}
+                                onClick={() => onSelect(item.key)}
+                                className={`border-b border-slate-100 dark:border-slate-800 ${item.key === selected ? "bg-primary-50 dark:bg-primary-500/30" : ""}`}
                             >
                                 <td className="hidden px-3 py-1.5 text-right tabular-nums text-slate-400 sm:table-cell">{i + 1}</td>
                                 <td className="px-3 py-1.5">
@@ -96,9 +96,9 @@ export default function ShoppingTable({ items, pricing, busy, selected, onSelect
                                 </td>
                                 <td className="px-1 py-1.5">
                                     <div className="flex items-center justify-center">
-                                        <button type="button" tabIndex={-1} aria-label={`Kurangi ${item.title}`} className={step} disabled={item.qty <= 1} onClick={() => { onQty(item.product_id, item.qty - 1); onDone(); }}><IconMinus size={15} /></button>
+                                        <button type="button" tabIndex={-1} aria-label={`Kurangi ${item.title}`} className={step} disabled={item.qty <= 1} onClick={() => { onQty(item.key, item.qty - 1); onDone(); }}><IconMinus size={15} /></button>
                                         <QtyInput item={item} onQty={onQty} onScan={onScan} onDone={onDone} />
-                                        <button type="button" tabIndex={-1} aria-label={`Tambah ${item.title}`} className={step} onClick={() => { onQty(item.product_id, item.qty + 1); onDone(); }}><IconPlus size={15} /></button>
+                                        <button type="button" tabIndex={-1} aria-label={`Tambah ${item.title}`} className={step} onClick={() => { onQty(item.key, item.qty + 1); onDone(); }}><IconPlus size={15} /></button>
                                     </div>
                                 </td>
                                 <td className="hidden px-3 py-1.5 text-right tabular-nums text-slate-700 dark:text-slate-300 sm:table-cell">
@@ -107,7 +107,7 @@ export default function ShoppingTable({ items, pricing, busy, selected, onSelect
                                 </td>
                                 <td className="px-3 py-1.5 text-right text-base font-semibold tabular-nums text-slate-900 dark:text-white">{number(total)}</td>
                                 <td className="pr-2">
-                                    <button type="button" tabIndex={-1} aria-label={`Hapus ${item.title}`} onClick={(event) => { event.stopPropagation(); onRemove(item.product_id); onDone(); }} className="flex h-9 w-8 items-center justify-center rounded text-slate-400 hover:bg-danger-50 hover:text-danger-600 dark:hover:bg-danger-950/50">
+                                    <button type="button" tabIndex={-1} aria-label={`Hapus ${item.title}`} onClick={(event) => { event.stopPropagation(); onRemove(item.key); onDone(); }} className="flex h-9 w-8 items-center justify-center rounded text-slate-400 hover:bg-danger-50 hover:text-danger-600 dark:hover:bg-danger-950/50">
                                         <IconTrash size={16} />
                                     </button>
                                 </td>

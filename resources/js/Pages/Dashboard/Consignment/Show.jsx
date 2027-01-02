@@ -2,15 +2,18 @@ import React, { useMemo, useState } from "react";
 import { Head, Link, router, useForm } from "@inertiajs/react";
 import { useAuthorization } from "@/Utils/authorization";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { IconBuildingWarehouse, IconPrinter, IconTrash } from "@tabler/icons-react";
 import { Badge, Field, PageHeader, Panel, Stat, btn, inputBase, inputClass, rupiah, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
 import { MoneyInput, SearchSelect } from "@/Components/Cooperative/inputs";
+import SignerSelect from "@/Components/Cooperative/SignerSelect";
 import { fmtDate } from "@/Components/Accounting/shared";
 
 const fmtQty = (q) => Number(q || 0).toLocaleString("id-ID");
 
 /** Satu penitip: barang titipan, titip/tarik, penjualan per periode, Instruksi Pembayaran. */
-export default function Show({ consignor, summary, products, movements, payments, period, sales, nextNumber, today, warehouses, categories, otherProducts, cashAccounts }) {
+export default function Show({ consignor, summary, products, movements, payments, period, sales, nextNumber, today, warehouses, categories, otherProducts, cashAccounts, signers = [] }) {
+    const sort = useRowSort();
     useFlashToasts();
     const { can, canAny } = useAuthorization();
     const canEdit = can("products-edit");
@@ -63,12 +66,12 @@ export default function Show({ consignor, summary, products, movements, payments
                             <table className="w-full">
                                 <thead className="bg-slate-50 dark:bg-slate-800/50">
                                     <tr>
-                                        <th className={th}>Barang</th><th className={`${th} text-right`}>Harga titip</th><th className={`${th} text-right`}>Harga jual</th>
-                                        <th className={`${th} text-right`}>Komisi/unit</th><th className={`${th} text-right`}>Stok</th><th className={th}></th>
+                                        <th className={th}><SortLink by="title" on={sort} table="products">Barang</SortLink></th><th className={`${th} text-right`}><SortLink by="buy_price" on={sort} table="products">Harga titip</SortLink></th><th className={`${th} text-right`}><SortLink by="sell_price" on={sort} table="products">Harga jual</SortLink></th>
+                                        <th className={`${th} text-right`}><SortLink by="komisi" on={sort} table="products">Komisi/unit</SortLink></th><th className={`${th} text-right`}><SortLink by="stock" on={sort} table="products">Stok</SortLink></th><th className={th}></th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {products.map((p) => (
+                                    {sort.rows("products", products, { komisi: (p) => p.sell_price - p.buy_price }).map((p) => (
                                         <tr key={p.id}>
                                             <td className="px-3 py-1.5 text-sm">{p.title}<span className="block text-xs text-slate-500">{p.barcode}{p.warehouses.length ? " · " + p.warehouses.map((w) => `${w.name} ${fmtQty(w.stock)}`).join(", ") : ""}</span></td>
                                             {edit?.id === p.id ? (
@@ -120,12 +123,12 @@ export default function Show({ consignor, summary, products, movements, payments
                             <table className="w-full">
                                 <thead className="bg-slate-50 dark:bg-slate-800/50">
                                     <tr>
-                                        <th className={th}>Nama barang</th><th className={`${th} text-right`}>Terjual</th><th className={th}>Satuan</th><th className={`${th} text-right`}>Sisa stok</th>
-                                        <th className={`${th} text-right`}>Harga titip</th><th className={`${th} text-right`}>Harga jual</th><th className={`${th} text-right`}>Pembayaran</th>
+                                        <th className={th}><SortLink by="title" on={sort} table="sales">Nama barang</SortLink></th><th className={`${th} text-right`}><SortLink by="qty" on={sort} table="sales">Terjual</SortLink></th><th className={th}><SortLink by="unit" on={sort} table="sales">Satuan</SortLink></th><th className={`${th} text-right`}><SortLink by="stock" on={sort} table="sales">Sisa stok</SortLink></th>
+                                        <th className={`${th} text-right`}><SortLink by="consign_price" on={sort} table="sales">Harga titip</SortLink></th><th className={`${th} text-right`}><SortLink by="sell_price" on={sort} table="sales">Harga jual</SortLink></th><th className={`${th} text-right`}><SortLink by="payment" on={sort} table="sales">Pembayaran</SortLink></th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {sales.map((r) => (
+                                    {sort.rows("sales", sales).map((r) => (
                                         <tr key={r.product_id}>
                                             <td className="px-3 py-1.5 text-sm">{r.title}</td>
                                             <td className={`${td} text-right`}>{fmtQty(r.qty)}</td>
@@ -149,7 +152,7 @@ export default function Show({ consignor, summary, products, movements, payments
                         {canBill && <form className="grid gap-2 border-t border-slate-100 p-3 sm:grid-cols-4 dark:border-slate-800" onSubmit={(e) => { e.preventDefault(); ip.post(route("consignments.payments.store", consignor.id), { preserveScroll: true }); }}>
                             <Field label="Tanggal instruksi"><input type="date" className={inputClass} value={ip.data.date} onChange={(e) => setIpDate(e.target.value)} /></Field>
                             <Field label="Nomor" error={ip.errors.number} hint="Urut per tahun; boleh diubah"><input className={inputClass} value={ip.data.number} onChange={(e) => ip.setData("number", e.target.value)} /></Field>
-                            <Field label="Penanda tangan"><input className={inputClass} value={ip.data.signer} onChange={(e) => ip.setData("signer", e.target.value)} placeholder="Nama pengurus" /></Field>
+                            <Field label="Penanda tangan"><SignerSelect signers={signers} className={inputClass} value={ip.data.signer} onChange={(v) => ip.setData("signer", v)} /></Field>
                             <div className="flex items-end"><button type="submit" className={btn.primary} disabled={ip.processing || !sales.length}>Buat instruksi pembayaran</button></div>
                             {ip.errors.period_from && <p className="text-xs text-danger-600 sm:col-span-4">{ip.errors.period_from}</p>}
                         </form>}

@@ -29,6 +29,7 @@ class CrmCampaignController extends Controller
 
         $outlet = $this->outletAccessService->activeOutlet($request);
         $campaigns = CustomerCampaign::query()
+            ->select(['id', 'outlet_id', 'name', 'type', 'status', 'channel', 'processed_at', 'created_by', 'created_at']) // tanpa audience_snapshot: terlalu besar untuk diurutkan MySQL (error 1038)
             ->where(function ($query) use ($outlet) {
                 $query->whereNull('outlet_id');
                 if ($outlet) {
@@ -40,6 +41,7 @@ class CrmCampaignController extends Controller
             ->when($filters['type'], fn ($query, $type) => $query->where('type', $type))
             ->when($filters['status'], fn ($query, $status) => $query->where('status', $status))
             ->orderByDesc('created_at')
+            ->tap(fn ($q) => $this->sorted($q, ['name', 'type', 'status', 'logs_count']))
             ->paginate($this->perPage())->withQueryString()
             ->withQueryString();
 

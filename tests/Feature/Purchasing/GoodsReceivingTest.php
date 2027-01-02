@@ -5,6 +5,7 @@ namespace Tests\Feature\Purchasing;
 use App\Models\Category;
 use App\Models\GoodsReceiving;
 use App\Models\Product;
+use App\Models\ProductBatch;
 use App\Models\ProductWarehouse;
 use App\Models\PurchaseOrder;
 use App\Models\StockMutation;
@@ -216,7 +217,8 @@ class GoodsReceivingTest extends TestCase
             $this->post(route('goods-receivings.store'), $payload)->assertSessionHas('success');
         }
 
-        $this->assertDatabaseHas('product_batches', ['product_id' => $product->id, 'batch_number' => 'EXP-20271231', 'stock' => 5]);
+        // Dua penerimaan = dua lot, walaupun tanggal kedaluwarsanya sama.
+        $this->assertSame([3, 2], ProductBatch::whereNotNull('expired_at')->orderBy('id')->pluck('stock')->all());
     }
 
     public function test_full_receiving_marks_po_completed(): void
@@ -230,7 +232,7 @@ class GoodsReceivingTest extends TestCase
         $this->assertNotNull($order->fresh()->completed_at);
     }
 
-    public function test_receiving_rejects_duplicate_po_item_in_one_payload(): void
+    public function test_receiving_rejects_lots_that_exceed_the_outstanding_qty(): void
     {
         $product = $this->createProduct(100);
         $order = $this->createOrderedPo($product, 10, $this->warehouse->id);
@@ -239,7 +241,7 @@ class GoodsReceivingTest extends TestCase
         $payload = [
             'purchase_order_id' => $order->id,
             'items' => [
-                ['purchase_order_item_id' => $poItemId, 'qty_received' => 4],
+                ['purchase_order_item_id' => $poItemId, 'qty_received' => 7],
                 ['purchase_order_item_id' => $poItemId, 'qty_received' => 4],
             ],
         ];

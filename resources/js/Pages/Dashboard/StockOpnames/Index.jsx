@@ -1,14 +1,17 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
+import { btn } from "@/Components/Cooperative/ui";
 import { useAuthorization } from "@/Utils/authorization";
 import {
     IconCirclePlus,
     IconClipboardCheck,
     IconEye,
+    IconFileSpreadsheet,
     IconSearch,
 } from "@tabler/icons-react";
 
@@ -53,6 +56,8 @@ export default function Index({ stockOpnames, filters, warehouses = [] }) {
                     </p>
                 </div>
                 {canCreateStockOpnames && (
+                    <div className="flex flex-wrap gap-2">
+                    <Link href={route("stock-opnames.count")} className={btn.secondary}><IconFileSpreadsheet size={18} /> Hitung lewat Excel</Link>
                     <Button
                         type="link"
                         href={route("stock-opnames.create")}
@@ -60,6 +65,7 @@ export default function Index({ stockOpnames, filters, warehouses = [] }) {
                         className="bg-primary-500 hover:bg-primary-600 text-white shadow-lg shadow-primary-500/30"
                         label="Buat Sesi Opname"
                     />
+                    </div>
                 )}
             </div>
 
@@ -126,11 +132,11 @@ export default function Index({ stockOpnames, filters, warehouses = [] }) {
                 <Table>
                     <Table.Thead>
                         <tr>
-                            <Table.Th>Kode</Table.Th>
-                            <Table.Th>Status</Table.Th>
-                            <Table.Th>Jumlah Item</Table.Th>
-                            <Table.Th>Dibuat Oleh</Table.Th>
-                            <Table.Th>Finalized</Table.Th>
+                            <Table.Th><SortLink by="code">Kode</SortLink></Table.Th>
+                            <Table.Th><SortLink by="status">Status</SortLink></Table.Th>
+                            <Table.Th><SortLink by="items_count">Jumlah Item</SortLink></Table.Th>
+                            <Table.Th><SortLink by="creator.name">Dibuat Oleh</SortLink></Table.Th>
+                            <Table.Th><SortLink by="finalized_at">Finalized</SortLink></Table.Th>
                             <Table.Th className="w-24 text-center">Aksi</Table.Th>
                         </tr>
                     </Table.Thead>
@@ -147,7 +153,7 @@ export default function Index({ stockOpnames, filters, warehouses = [] }) {
                                                 {stockOpname.code}
                                             </p>
                                             <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                {stockOpname.notes || "Tanpa catatan"}
+                                                {stockOpname.count_at ? `Stok per ${formatDateTime(stockOpname.count_at)} · ` : ""}{stockOpname.notes || "Tanpa catatan"}
                                             </p>
                                         </div>
                                     </Table.Td>
@@ -199,9 +205,7 @@ export default function Index({ stockOpnames, filters, warehouses = [] }) {
                 </Table>
             </Table.Card>
 
-            {stockOpnames.last_page > 1 && (
-                <Pagination links={stockOpnames.links} />
-            )}
+            <Pagination links={stockOpnames.links} />
         </>
     );
 }

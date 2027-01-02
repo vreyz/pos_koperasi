@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ProductBatch extends Model
 {
-    protected $fillable = ['product_id', 'warehouse_id', 'batch_number', 'expired_at', 'received_at', 'stock'];
+    protected $fillable = ['product_id', 'warehouse_id', 'batch_number', 'expired_at', 'received_at', 'stock', 'unit_cost', 'goods_receiving_item_id'];
 
     protected function casts(): array
     {
@@ -14,6 +14,7 @@ class ProductBatch extends Model
             'expired_at' => 'date:Y-m-d',
             'received_at' => 'date',
             'stock' => 'integer',
+            'unit_cost' => 'float',
         ];
     }
 

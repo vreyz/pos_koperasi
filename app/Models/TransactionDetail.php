@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasTypedItemName;
 use App\Services\Accounting\EventCatalog;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class TransactionDetail extends Model
 {
-    use HasFactory;
+    use HasFactory, HasTypedItemName;
 
     /** Saat terjual, catat bagian pihak lain: penitip (harga titip x jumlah dasar) atau penjaga kantin (sisa bagi hasil). */
     protected static function booted(): void
@@ -36,9 +37,11 @@ class TransactionDetail extends Model
     protected $fillable = [
         'transaction_id',
         'product_id',
+        'item_name',
         'consignor_id',
         'consignment_cost',
         'kantin_cost',
+        'stock_cost',
         'unit_id',
         'conversion_factor',
         'qty',
@@ -64,6 +67,7 @@ class TransactionDetail extends Model
         'pricing_rule_kind' => 'string',
         'conversion_factor' => 'decimal:4',
         'kantin_cost' => 'integer',
+        'stock_cost' => 'integer',
     ];
 
     /**

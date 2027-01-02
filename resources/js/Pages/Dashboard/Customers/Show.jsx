@@ -1,3 +1,5 @@
+import { phoneLocal } from "@/Utils/phone";
+import { memberTypeLabel } from "@/Utils/memberType";
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { Head, Link, useForm } from "@inertiajs/react";
@@ -75,13 +77,11 @@ export default function Show({
                                 </h1>
                                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                                     <IconCrown size={14} />
-                                    {customer.is_loyalty_member
-                                        ? customer.loyalty_tier
-                                        : "non-member"}
+                                    {memberTypeLabel(customer.loyalty_tier)}
                                 </span>
                             </div>
                             <p className="text-sm text-slate-500 dark:text-slate-400">
-                                {customer.no_telp || "-"}{" "}
+                                {phoneLocal(customer.no_telp) || "-"}{" "}
                                 {customer.address ? `• ${customer.address}` : ""}
                             </p>
                             {customer.member_code && (
@@ -106,7 +106,7 @@ export default function Show({
                                     className="inline-flex items-center gap-2 rounded-full bg-primary-500 px-3 py-1 text-xs font-semibold text-white transition hover:bg-primary-600"
                                 >
                                     <IconCrown size={14} />
-                                    Jadikan Member
+                                    Jadikan Anggota Koperasi
                                 </Link>
                             ) : null}
                         </div>
@@ -308,12 +308,10 @@ export default function Show({
                             <div className="space-y-3 text-sm text-slate-500 dark:text-slate-400">
                                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
                                     <p className="text-xs uppercase tracking-wide text-slate-500">
-                                        Tier Loyalty
+                                        Kategori Member
                                     </p>
                                     <p className="mt-1 font-semibold text-slate-900 dark:text-white">
-                                        {customer.is_loyalty_member
-                                            ? customer.loyalty_tier
-                                            : "Belum menjadi member"}
+                                        {memberTypeLabel(customer.loyalty_tier)}
                                     </p>
                                 </div>
                                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">

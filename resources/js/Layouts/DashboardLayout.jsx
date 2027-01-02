@@ -1,7 +1,9 @@
+import DownloadList from "@/Components/DownloadList";
 import React, { useEffect, useState } from "react";
 import { usePage } from "@inertiajs/react";
 import Sidebar from "@/Components/Dashboard/Sidebar";
 import Navbar from "@/Components/Dashboard/Navbar";
+import useListView from "@/Hooks/useListView";
 import ExpiryAlert from "@/Components/Dashboard/ExpiryAlert";
 import { Toaster } from "react-hot-toast";
 import { useTheme } from "@/Context/ThemeSwitcherContext";
@@ -22,6 +24,8 @@ export default function AppLayout({ children }) {
     const [isMobile, setIsMobile] = useState(
         typeof window !== "undefined" ? window.innerWidth < 768 : false
     );
+
+    useListView();
 
     useEffect(() => {
         localStorage.setItem("sidebarOpen", sidebarOpen);
@@ -70,7 +74,7 @@ export default function AppLayout({ children }) {
                 />
                 <ExpiryAlert />
                 <main className="dashboard-scrollbar kawung-bg flex-1 overflow-y-auto">
-                    <div className="w-full py-4 px-3 md:px-5 lg:px-6 pb-20 md:pb-5">
+                    <div className="page-body w-full py-4 px-3 md:px-5 lg:px-6 pb-20 md:pb-5">
                         {showSecurityWarnings && (
                             <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                                 <p className="text-sm font-semibold">
@@ -100,9 +104,12 @@ export default function AppLayout({ children }) {
                                 },
                             }}
                         />
+                        <DownloadList />
                         {children}
                     </div>
                 </main>
+                {/* Baris halaman (Pagination) digambar di sini supaya tetap di bawah saat isi digulir */}
+                <div id="page-footer" className="shrink-0" />
             </div>
         </div>
     );

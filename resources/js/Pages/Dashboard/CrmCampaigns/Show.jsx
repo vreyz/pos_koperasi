@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
@@ -12,6 +13,7 @@ const formatDateTime = (value) =>
         : "-";
 
 export default function Show({ campaign }) {
+    const sort = useRowSort();
     const processCampaign = () => {
         router.post(route("crm-campaigns.process", campaign.id), {}, {
             preserveScroll: true,
@@ -75,15 +77,15 @@ export default function Show({ campaign }) {
                         <Table>
                             <Table.Thead>
                                 <tr>
-                                    <Table.Th>Customer</Table.Th>
-                                    <Table.Th>Status</Table.Th>
-                                    <Table.Th>Payload</Table.Th>
+                                    <Table.Th><SortLink by="customer.name" on={sort} table="logs">Customer</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="status" on={sort} table="logs">Status</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="payload.message" on={sort} table="logs">Payload</SortLink></Table.Th>
                                     <Table.Th className="w-36 text-center">Aksi</Table.Th>
                                 </tr>
                             </Table.Thead>
                             <Table.Tbody>
                                 {campaign.logs.length > 0 ? (
-                                    campaign.logs.map((log) => (
+                                    sort.rows("logs", campaign.logs).map((log) => (
                                         <tr key={log.id}>
                                             <Table.Td>
                                                 <Link href={log.customer ? route("customers.show", log.customer.id) : "#"} className="font-semibold text-slate-800 hover:text-primary-600 dark:text-slate-100">

@@ -26,9 +26,11 @@ use App\Services\OutletAccessService;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\PriceListService;
 use App\Services\PricingService;
+use App\Services\TransactionMessage;
 use App\Services\TransactionTenderService;
 use App\Services\UnitConversionService;
 use App\Support\Checkout\CheckoutContext;
+use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -74,7 +76,7 @@ class TransactionController extends Controller
 
         // get products with stock > 0 in active warehouse (barang kantin selalu ada)
         $products = Product::with(['units', 'category:id,name'])
-            ->select('id', 'category_id', 'image', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin')
+            ->select('id', 'category_id', 'image', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin', 'open_price')
             ->sellable($warehouseId)
             ->orderBy('title')
             ->get();
@@ -83,7 +85,7 @@ class TransactionController extends Controller
             $pricing = $pricingBadges->get($product->id);
 
             return [
-                ...$product->only(['id', 'image', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin']),
+                ...$product->only(['id', 'image', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin', 'open_price']),
                 'category' => $product->category?->name,
                 'units' => $product->units->map(fn ($u) => [
                     'unit_id' => $u->id,
@@ -230,6 +232,10 @@ class TransactionController extends Controller
         return [
             'items' => $carts->sortBy('id')->map(fn (Cart $cart) => [
                 'id' => $cart->id,
+                // Input Manual: setiap nama dan harga satu baris, jadi dikenali dari barang, harga, dan namanya.
+                'key' => $cart->custom_price === null ? $cart->product_id : "{$cart->product_id}@{$cart->custom_price}@{$cart->item_name}",
+                'custom_price' => $cart->custom_price,
+                'item_name' => $cart->item_name,
                 'product_id' => $cart->product_id,
                 'unit_id' => $cart->unit_id,
                 'unit_code' => $cart->unit?->code,
@@ -270,6 +276,8 @@ class TransactionController extends Controller
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'qty' => ['required', 'numeric', 'min:0.01'],
             'unit_id' => ['nullable', 'integer'],
+            'custom_price' => ['nullable', 'integer', 'min:1', 'max:'.Product::MAX_OPEN_PRICE],
+            'item_name' => ['nullable', 'string', 'max:60'],
         ]);
 
         $activeShift = $this->cashierShiftService->getActiveShiftForUser(auth()->user()->id);
@@ -281,7 +289,19 @@ class TransactionController extends Controller
             return $this->cartError($request, 'Barang tidak ditemukan.');
         }
 
+        // Hanya barang harga bebas yang harganya boleh dikirim kasir; barang lain selalu memakai harga barang.
+        $customPrice = $product->open_price ? ($validated['custom_price'] ?? null) : null;
+        if ($product->open_price && ! $customPrice) {
+            return $this->cartError($request, "Isi harga {$product->title} dulu.");
+        }
+        $itemName = $product->open_price ? Cart::cleanItemName($validated['item_name'] ?? null) : null;
+        if ($product->open_price && ! $itemName) {
+            return $this->cartError($request, 'Isi nama barang dulu. Bila kolom nama belum ada, muat ulang halaman kasir.');
+        }
+
         $cart = Cart::where('product_id', $validated['product_id'])
+            ->where('custom_price', $customPrice)
+            ->where('item_name', $itemName)
             ->where('cashier_id', auth()->user()->id)
             ->active()
             ->first();
@@ -322,7 +342,7 @@ class TransactionController extends Controller
                 return $this->cartError($request, 'Stok tidak mencukupi. Tersedia: '.$availableStock);
             }
 
-            $sellPrice = $unitConversion->getSellPrice($product, $unitId);
+            $sellPrice = $customPrice ?? $unitConversion->getSellPrice($product, $unitId);
             $pu = $product->units()->where('unit_id', $unitId)->first();
             $conversionFactor = $pu?->pivot->conversion_factor ?? 1;
         }
@@ -343,6 +363,8 @@ class TransactionController extends Controller
                 'conversion_factor' => $conversionFactor,
                 'qty' => $validated['qty'],
                 'price' => $sellPrice * $validated['qty'],
+                'custom_price' => $customPrice,
+                'item_name' => $itemName,
             ]);
         }
 
@@ -438,7 +460,7 @@ class TransactionController extends Controller
         $cart->qty = $request->qty;
         $cart->price = $product->is_composite
             ? (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty) * $request->qty
-            : $unitConversion->getSellPrice($product, (int) $cart->unit_id) * $request->qty;
+            : ($cart->custom_price ?? $unitConversion->getSellPrice($product, (int) $cart->unit_id)) * $request->qty;
         $cart->save();
 
         return $this->cartResponse($request, 'Jumlah diubah');
@@ -813,7 +835,7 @@ class TransactionController extends Controller
                 'cashier:id,name',
                 'warehouse:id,code,name',
                 'cashierShift:id,opened_at,status',
-                'customer:id,name',
+                'customer:id,name,no_telp',
                 'receivable',
             ])
             ->withSum('details as total_items', 'qty')
@@ -851,7 +873,7 @@ class TransactionController extends Controller
                 $builder->where('warehouse_id', $warehouseId);
             });
 
-        $transactions = $query->paginate($this->perPage())->withQueryString();
+        $transactions = $query->tap(fn ($q) => $this->sorted($q, ['invoice', 'created_at', 'cashier.name', 'customer.name', 'total_items', 'grand_total', 'payment_status']))->paginate($this->perPage())->withQueryString();
         $warehouses = $this->outletAccessService->warehousesFor($request->user());
         $transactions->through(function (Transaction $transaction) use ($salesReturnTablesReady) {
             $canCreateSalesReturn = false;
@@ -948,6 +970,15 @@ class TransactionController extends Controller
         return redirect()
             ->back()
             ->with('success', "Pembayaran untuk invoice {$transaction->invoice} berhasil dikonfirmasi.");
+    }
+
+    /** Buka WhatsApp pelanggan dengan isi transaksi; kasir tinggal menekan Kirim. */
+    public function whatsapp(Request $request, Transaction $transaction)
+    {
+        $this->ensureTransactionAccess($request, $transaction);
+        abort_unless($request->user()->isSuperAdmin() || $request->user()->can('transactions-view') || $transaction->cashier_id === $request->user()->id, 404);
+
+        return redirect()->away('https://wa.me/'.Phone::whatsapp($transaction->customer?->no_telp).'?text='.rawurlencode(TransactionMessage::text($transaction)));
     }
 
     private function ensureTransactionAccess(Request $request, Transaction $transaction): void

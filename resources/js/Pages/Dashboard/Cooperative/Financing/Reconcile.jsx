@@ -22,7 +22,7 @@ export default function Reconcile({ year, rows }) {
     const fixable = rows.filter((r) => r.scheduled > 0 && r.deducted >= r.scheduled && r.marked_paid < r.scheduled).length;
 
     const columns = [
-        { key: "name", label: "Nama", filter: "text", value: (r) => `${r.name || ""} ${r.nip || ""}`, render: (r) => <><div className="font-medium">{r.name}</div><div className="text-xs text-slate-500">{r.employee_type} {r.types.length ? `· ${r.types.join(" + ")}` : ""}</div></> },
+        { key: "name", label: "Nama", filter: "text", value: (r) => `${r.name || ""} ${r.nip || ""}`, exportAs: [["Nama", (r) => r.name], ["NIP", (r) => r.nip]], render: (r) => <><div className="font-medium">{r.name}</div><div className="text-xs text-slate-500">{r.employee_type} {r.types.length ? `· ${r.types.join(" + ")}` : ""}</div></> },
         { key: "month", label: "Bulan", filter: "select", options: MONTHS.map((m, i) => ({ value: i + 1, label: m })), value: (r) => r.month, render: (r) => `${MONTHS[r.month - 1]} ${year}` },
         { key: "scheduled", label: "Jadwal cicilan", align: "right", filter: "number", value: (r) => r.scheduled, render: (r) => rupiah(r.scheduled) },
         { key: "marked_paid", label: "Lunas di monitoring", align: "right", filter: "number", value: (r) => r.marked_paid, render: (r) => rupiah(r.marked_paid) },

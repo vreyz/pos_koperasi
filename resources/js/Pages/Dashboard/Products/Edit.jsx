@@ -548,14 +548,15 @@ export default function Edit({ categories, product, products = [], units = [] })
                             {!product.is_composite && (
                                 <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
                                     <div className="flex items-center justify-between gap-2">
-                                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Kedaluwarsa</p>
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Lot & Kedaluwarsa</p>
                                         <Link href={route("product-expiry.index", { product: product.id })} className="text-xs font-medium text-primary-600 hover:underline">
                                             Atur tanggal
                                         </Link>
                                     </div>
                                     {(product.batches ?? []).map((b) => (
                                         <p key={b.id} className="mt-1 text-sm text-slate-800 dark:text-slate-200">
-                                            {b.expired_at ? b.expired_at.slice(0, 10).split("-").reverse().join("/") : "Tanpa tanggal"}: {b.stock} unit
+                                            {b.expired_at ? b.expired_at.slice(0, 10).split("-").reverse().join("/") : "Tanpa tanggal"}: {b.stock} unit{b.unit_cost != null && ` · beli Rp ${Number(b.unit_cost).toLocaleString("id-ID")}`}
+                                            <span className="block font-mono text-xs text-slate-500">{b.batch_number}</span>
                                         </p>
                                     ))}
                                     {!product.batches?.length && (

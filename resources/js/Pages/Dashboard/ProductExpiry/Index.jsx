@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Head, router, useForm } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { IconCalendarExclamation } from "@tabler/icons-react";
 import { Badge, Field, PageHeader, Panel, Stat, btn, inputBase, inputClass, rupiah, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
 import { NumberInput, SearchSelect } from "@/Components/Cooperative/inputs";
@@ -47,6 +48,7 @@ function RowForm({ batch, mode, onDone }) {
 }
 
 export default function Index({ batches, undated, over, exempt, focus }) {
+    const sort = useRowSort();
     useFlashToasts();
     const { can } = useAuthorization();
     const canEdit = can("products-edit") || can("product-expiry-edit");
@@ -136,19 +138,19 @@ export default function Index({ batches, undated, over, exempt, focus }) {
                             <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800">
                                 {isBatchTab ? (
                                     <tr>
-                                        <th className={th}>Barang</th><th className={th}>Kedaluwarsa</th><th className={`${th} text-right`}>Jumlah</th>
-                                        <th className={`${th} text-right`}>Nilai beli</th><th className={th}></th>
+                                        <th className={th}><SortLink by="title" on={sort} table="dated">Barang</SortLink></th><th className={th}><SortLink by="expired_at" on={sort} table="dated">Kedaluwarsa</SortLink></th><th className={`${th} text-right`}><SortLink by="stock" on={sort} table="dated">Jumlah</SortLink></th>
+                                        <th className={`${th} text-right`}><SortLink by="value" on={sort} table="dated">Nilai beli</SortLink></th><th className={th}></th>
                                     </tr>
                                 ) : (
                                     <tr>
                                         {canEdit && <th className={th}><input type="checkbox" aria-label="Pilih semua" checked={allPicked} onChange={() => setPicked(allPicked ? [] : ids)} /></th>}
-                                        <th className={th}>Barang</th><th className={th}>Gudang</th><th className={`${th} text-right`}>Stok</th>
-                                        <th className={`${th} text-right`}>Belum bertanggal</th><th className={th}></th>
+                                        <th className={th}><SortLink by="title" on={sort} table="undated">Barang</SortLink></th><th className={th}><SortLink by="warehouse" on={sort} table="undated">Gudang</SortLink></th><th className={`${th} text-right`}><SortLink by="stock" on={sort} table="undated">Stok</SortLink></th>
+                                        <th className={`${th} text-right`}><SortLink by="undated" on={sort} table="undated">Belum bertanggal</SortLink></th><th className={th}></th>
                                     </tr>
                                 )}
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {isBatchTab && rows.map((b) => (
+                                {isBatchTab && sort.rows("dated", rows).map((b) => (
                                     <React.Fragment key={b.id}>
                                         <tr>
                                             <td className="px-3 py-1.5 text-sm">
@@ -170,7 +172,7 @@ export default function Index({ batches, undated, over, exempt, focus }) {
                                         {open?.id === b.id && <tr><td colSpan={5}><RowForm key={open.mode} batch={b} mode={open.mode} onDone={() => setOpen(null)} /></td></tr>}
                                     </React.Fragment>
                                 ))}
-                                {!isBatchTab && rows.map((r) => (
+                                {!isBatchTab && sort.rows("undated", rows).map((r) => (
                                     <tr key={key(r)}>
                                         {canEdit && <td className={td}><input type="checkbox" aria-label={`Pilih ${r.title}`} checked={picked.includes(r.product_id)} onChange={() => setPicked((p) => (p.includes(r.product_id) ? p.filter((x) => x !== r.product_id) : [...p, r.product_id]))} /></td>}
                                         <td className="px-3 py-1.5 text-sm font-medium">{r.title}<span className="block text-xs font-normal text-slate-500">{r.barcode}</span></td>

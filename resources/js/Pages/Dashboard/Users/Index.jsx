@@ -1,6 +1,7 @@
 import { roleLabel } from "@/Utils/roles";
 import DashboardLayout from "@/Layouts/DashboardLayout";
-import React, { useState } from "react";
+import { SortLink, SortSelect } from "@/Components/Dashboard/Sort";
+import React, { useEffect, useState } from "react";
 import { Head, useForm, usePage, Link } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import {
@@ -143,6 +144,9 @@ export default function Index() {
         selectedUser: [],
     });
 
+    // Centang hanya berlaku untuk baris yang sedang tampil.
+    useEffect(() => setData("selectedUser", []), [users.data]);
+
     const setSelectedUser = (e) => {
         let items = data.selectedUser;
         if (items.some((id) => id === e.target.value))
@@ -233,6 +237,7 @@ export default function Index() {
                     />
                 </div>
                 <div className="flex items-center gap-2">
+                    {viewMode === "grid" && <SortSelect options={[["name", "Nama"], ["role", "Group akses"]]} />}
                     <button
                         onClick={() => setViewMode("grid")}
                         className={`p-2.5 rounded-lg transition-colors ${
@@ -302,8 +307,8 @@ export default function Index() {
                                         )}
                                     </Table.Th>
                                     <Table.Th className={"w-10"}>No</Table.Th>
-                                    <Table.Th>Pengguna</Table.Th>
-                                    <Table.Th>Group Akses</Table.Th>
+                                    <Table.Th><SortLink by="name">Pengguna</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="role">Group Akses</SortLink></Table.Th>
                                     <Table.Th></Table.Th>
                                 </tr>
                             </Table.Thead>
@@ -447,7 +452,7 @@ export default function Index() {
                 </div>
             )}
 
-            {users.last_page !== 1 && <Pagination links={users.links} />}
+            <Pagination links={users.links} />
         </>
     );
 }

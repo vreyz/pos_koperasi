@@ -3,7 +3,7 @@ import React from 'react'
 const Card = ({ icon, title, className, children }) => {
     return (
         <>
-            <div className={`px-4 py-2.5 rounded-t-lg border ${className} bg-white dark:bg-gray-950 dark:border-gray-900 `}>
+            <div className={`table-title px-3 py-1.5 rounded-t-lg border ${className} bg-white dark:bg-gray-950 dark:border-gray-900 `}>
                 <div className='flex items-center gap-2 font-semibold text-sm text-gray-700 dark:text-gray-200'>
                     {title}
                 </div>
@@ -18,7 +18,7 @@ const Card = ({ icon, title, className, children }) => {
 
 const Table = ({ children }) => {
     return (
-        <div className="w-full overflow-hidden overflow-x-auto border-collapse rounded-b-lg border border-t-0 dark:border-gray-900">
+        <div className="table-box w-full overflow-hidden overflow-x-auto border-collapse rounded-b-lg border border-t-0 dark:border-gray-900">
             <table className="w-full text-sm">
                 {children}
             </table>

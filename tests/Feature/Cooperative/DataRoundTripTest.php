@@ -134,8 +134,8 @@ class DataRoundTripTest extends TestCase
 
         $employeeFile = $this->download($this->actingAs($user)->get(route('employees.export')));
         $employees = $this->cells($employeeFile);
-        $this->assertSame(['NIP', 'Nama'], array_slice($employees[0], 0, 2));
-        $this->assertSame(['198001012005011001', 'Budi Santoso'], array_slice($employees[1], 0, 2), 'NIP tetap teks 18 digit');
+        $this->assertSame(['ID', 'Nama', 'NIP', 'Kategori Member'], array_slice($employees[0], 0, 4));
+        $this->assertSame(['Budi Santoso', '198001012005011001', 'Anggota Koperasi'], array_slice($employees[1], 1, 3), 'NIP tetap teks 18 digit');
         // Unggah ulang file pegawai: dikenali "sama", tidak membuat pegawai baru.
         $import = app(EmployeeImportService::class);
         $this->assertSame(['same'], array_column($import->classify($import->parse($employeeFile)), 'status'));

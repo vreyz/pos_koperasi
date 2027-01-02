@@ -50,7 +50,11 @@ export default function ProductPicker({ index, items, onAdd, onClose }) {
 
     const categories = useMemo(() => [...new Set(index.choices.map(({ product }) => product.category).filter(Boolean))].sort(), [index]);
     const withPhotos = useMemo(() => index.choices.some(({ product }) => hasPhoto(product)), [index]);
-    const inCart = useMemo(() => new Map(items.map((item) => [item.product_id, Number(item.qty)])), [items]);
+    const inCart = useMemo(() => {
+        const counts = new Map(); // menu harga bebas bisa lebih dari satu baris
+        items.forEach((item) => counts.set(item.product_id, (counts.get(item.product_id) ?? 0) + Number(item.qty)));
+        return counts;
+    }, [items]);
 
     const picked = Object.values(picks);
     const total = picked.reduce((sum, { choice, qty }) => sum + Number(choice.price) * qty, 0);
@@ -174,7 +178,7 @@ export default function ProductPicker({ index, items, onAdd, onClose }) {
                                     </span>
                                     {!active && (
                                         <span className="mt-auto block h-10 pt-1 leading-tight">
-                                            <span className="block text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{rupiah(choice.price)}</span>
+                                            <span className="block text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{product.open_price ? "Isi harga" : rupiah(choice.price)}</span>
                                             <span className="text-xs text-slate-500 dark:text-slate-400">{notes}</span>
                                         </span>
                                     )}
@@ -192,7 +196,7 @@ export default function ProductPicker({ index, items, onAdd, onClose }) {
                                     <span className="block truncate text-sm font-medium text-slate-900 dark:text-white">{name}</span>
                                     <span className="block text-xs text-slate-500 dark:text-slate-400">{notes}</span>
                                 </span>
-                                <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{rupiah(choice.price)}</span>
+                                <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{product.open_price ? "Isi harga" : rupiah(choice.price)}</span>
                             </button>
                             {stepper}
                         </div>

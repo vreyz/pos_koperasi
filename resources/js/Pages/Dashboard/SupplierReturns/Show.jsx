@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
@@ -43,6 +44,7 @@ const statusBadge = (status) => {
 };
 
 export default function Show({ return: ret }) {
+    const sort = useRowSort();
     const { can } = useAuthorization();
     const canEdit = can("supplier-returns-update");
 
@@ -122,16 +124,16 @@ export default function Show({ return: ret }) {
                         <Table>
                             <Table.Thead>
                                 <tr>
-                                    <Table.Th>Produk</Table.Th>
-                                    <Table.Th>Qty Retur</Table.Th>
-                                    <Table.Th>Harga</Table.Th>
-                                    <Table.Th>Subtotal</Table.Th>
-                                    <Table.Th>Alasan</Table.Th>
+                                    <Table.Th><SortLink by="product.title" on={sort} table="items">Produk</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="qty_returned" on={sort} table="items">Qty Retur</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="unit_price" on={sort} table="items">Harga</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="subtotal" on={sort} table="items">Subtotal</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="reason" on={sort} table="items">Alasan</SortLink></Table.Th>
                                 </tr>
                             </Table.Thead>
                             <Table.Tbody>
                                 {ret.items?.length > 0 ? (
-                                    ret.items.map((item) => (
+                                    sort.rows("items", ret.items, { subtotal: (r) => r.qty_returned * r.unit_price }).map((item) => (
                                         <tr key={item.id} className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                             <Table.Td>
                                                 <p className="font-medium text-slate-800 dark:text-slate-200">

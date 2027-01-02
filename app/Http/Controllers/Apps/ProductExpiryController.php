@@ -22,7 +22,7 @@ class ProductExpiryController extends Controller
         $warehouses = $this->access->warehousesFor($request->user())->pluck('name', 'id');
         $batches = ProductBatch::with('product:id,title,barcode,buy_price,consignor_id')->whereIn('warehouse_id', $warehouses->keys())
             ->where('stock', '>', 0)->whereNotNull('expired_at')->orderBy('expired_at')->get();
-        $dated = ProductBatch::whereIn('warehouse_id', $warehouses->keys())->where('stock', '>', 0)
+        $dated = ProductBatch::whereIn('warehouse_id', $warehouses->keys())->where('stock', '>', 0)->whereNotNull('expired_at')
             ->groupBy('product_id', 'warehouse_id')->selectRaw('product_id, warehouse_id, SUM(stock) as qty')->get()
             ->keyBy(fn ($r) => "{$r->product_id}-{$r->warehouse_id}");
         $stocks = ProductWarehouse::query()->join('products', 'products.id', '=', 'product_warehouse.product_id')
@@ -41,7 +41,7 @@ class ProductExpiryController extends Controller
                 'id' => $b->id, 'product_id' => $b->product_id, 'title' => $b->product?->title, 'barcode' => $b->product?->barcode,
                 'warehouse' => $warehouses[$b->warehouse_id], 'batch_number' => $b->batch_number, 'expired_at' => $b->expired_at->toDateString(),
                 'days_left' => (int) today()->diffInDays($b->expired_at), 'stock' => (int) $b->stock,
-                'value' => (int) $b->stock * (int) $b->product?->buy_price, 'consigned' => (bool) $b->product?->consignor_id,
+                'value' => (int) round($b->stock * ($b->unit_cost ?? (float) $b->product?->buy_price)), 'consigned' => (bool) $b->product?->consignor_id,
             ]),
             'undated' => $stocks->filter(fn ($r) => $r['undated'] > 0 && ! $r['no_expiry'])->values(),
             'over' => $stocks->filter(fn ($r) => $r['dated'] > 0 && $r['dated'] > $r['stock'])->values(),

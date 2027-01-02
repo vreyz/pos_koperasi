@@ -26,7 +26,11 @@ class Product extends Model
         'is_composite' => 'boolean',
         'no_expiry' => 'boolean',
         'is_kantin' => 'boolean',
+        'open_price' => 'boolean', // harga diketik kasir saat menjual
     ];
+
+    /** Batas harga yang diketik kasir, supaya barcode yang ter-scan ke kolom harga tidak jadi harga. */
+    public const MAX_OPEN_PRICE = 1_000_000;
 
     protected $fillable = [
         'image',
@@ -45,7 +49,19 @@ class Product extends Model
         'is_composite',
         'consignor_id',
         'is_kantin',
+        'open_price',
     ];
+
+    /** Nomor 4 angka berikutnya untuk barang tanpa barcode (0487 sesudah 0486). */
+    public static function nextSku(): string
+    {
+        $last = (int) static::query()->whereRaw('LENGTH(sku) = 4')->pluck('sku')->filter(fn ($s) => ctype_digit((string) $s))->max();
+        do {
+            $sku = str_pad((string) ++$last, 4, '0', STR_PAD_LEFT);
+        } while (static::query()->where('sku', $sku)->orWhere('barcode', $sku)->exists());
+
+        return $sku;
+    }
 
     /** Penitip bila barang ini titipan (konsinyasi); harga titip = buy_price. */
     public function consignor()
@@ -78,6 +94,14 @@ class Product extends Model
             ->withPivot('stock')
             ->using(ProductWarehouse::class)
             ->withTimestamps();
+    }
+
+    /** Saringan daftar produk; dipakai halaman dan unduhannya. */
+    public function scopeListFilter($query, array $filters)
+    {
+        return $query
+            ->when(trim((string) ($filters['search'] ?? '')), fn ($q, $s) => $q->where(fn ($w) => $w->where('title', 'like', "%{$s}%")->orWhere('barcode', 'like', "%{$s}%")->orWhere('sku', 'like', "%{$s}%")))
+            ->when($filters['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id));
     }
 
     public function units(): BelongsToMany

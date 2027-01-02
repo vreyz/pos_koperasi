@@ -29,6 +29,8 @@ class CrmReminderController extends Controller
             : $this->outletAccessService->accessibleOutlets($request->user())->pluck('id')->all();
 
         $campaigns = $this->crmAutomationService->reminderCampaignsQuery()
+            ->select(['id', 'outlet_id', 'name', 'type', 'status', 'channel', 'processed_at', 'created_by', 'created_at']) // tanpa audience_snapshot: terlalu besar untuk diurutkan MySQL (error 1038)
+            ->withCount('logs')
             ->when($outletIds !== null, function ($query) use ($outletIds, $includeLegacy) {
                 $query->where(function ($query) use ($outletIds, $includeLegacy) {
                     $query->whereIn('outlet_id', $outletIds);
@@ -39,6 +41,7 @@ class CrmReminderController extends Controller
             })
             ->when($filters['type'], fn ($query, $type) => $query->where('type', $type))
             ->when($filters['status'], fn ($query, $status) => $query->where('status', $status))
+            ->tap(fn ($q) => $this->sorted($q, ['name', 'status', 'logs_count']))
             ->paginate($this->perPage())->withQueryString()
             ->withQueryString();
 

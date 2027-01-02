@@ -3,9 +3,7 @@
 namespace App\Services\Accounting;
 
 use App\Models\ConsignmentPayment;
-use App\Models\Customer;
 use App\Models\Financing;
-use App\Models\FinancingInstallment;
 use App\Models\GoodsReceiving;
 use App\Models\JournalEntry;
 use App\Models\KantinInvoice;
@@ -13,12 +11,12 @@ use App\Models\MemberContribution;
 use App\Models\PayablePayment;
 use App\Models\ReceivablePayment;
 use App\Models\SalesReturn;
-use App\Models\ShiftCashMovement;
-use App\Models\StockMutation;
-use App\Models\SupplierReturn;
 use App\Models\Setting;
+use App\Models\ShiftCashMovement;
 use App\Models\ShuPeriod;
+use App\Models\StockMutation;
 use App\Models\StockOpname;
+use App\Models\SupplierReturn;
 use App\Models\Transaction;
 use App\Models\Warehouse;
 use App\Services\Cooperative\PayrollReceivableService;
@@ -136,7 +134,7 @@ class AutoJournalService
             ->get()->each(fn ($f) => $this->safely(fn () => $this->syncFinancing($f)));
         GoodsReceiving::whereBetween('received_at', [$from, $end])->pluck('id')->each(fn ($id) => $this->safely(fn () => $this->syncGoodsReceiving($id)));
         SalesReturn::whereBetween('completed_at', [$from, $end])->pluck('id')->each(fn ($id) => $this->safely(fn () => $this->syncReturn($id)));
-        StockOpname::whereBetween('finalized_at', [$from, $end])->pluck('id')->each(fn ($id) => $this->safely(fn () => $this->syncOpname($id)));
+        StockOpname::whereNotNull('finalized_at')->whereBetween(DB::raw('COALESCE(count_at, finalized_at)'), [$from, $end])->pluck('id')->each(fn ($id) => $this->safely(fn () => $this->syncOpname($id)));
         PayablePayment::whereBetween('paid_at', [$from, $to])->pluck('id')->each(fn ($id) => $this->safely(fn () => $this->syncPayablePayment($id)));
         ReceivablePayment::whereBetween('paid_at', [$from, $to])->pluck('id')->each(fn ($id) => $this->safely(fn () => $this->syncReceivablePayment($id)));
         MemberContribution::whereIn('source', ['manual', 'tunai', 'transfer'])->whereBetween('created_at', [$from, $end])->pluck('id')
@@ -341,7 +339,8 @@ class AutoJournalService
                 $kan = $t->details->whereNotNull('kantin_cost');
                 $kanSales += (int) $kan->sum('price');
                 $kanCost += (int) $kan->sum('kantin_cost');
-                $hpp += max(0, (int) $t->details->sum('price') - (int) $t->discount - (int) $t->profits->sum('total') - (int) $cons->sum('consignment_cost') - (int) $kan->sum('kantin_cost'));
+                // Satu baris laba per barang terjual; baris sesudahnya berasal dari retur, yang punya jurnal sendiri.
+                $hpp += max(0, (int) $t->details->sum('price') - (int) $t->discount - (int) $t->profits->sortBy('id')->take($t->details->count())->sum('total') - (int) $cons->sum('consignment_cost') - (int) $kan->sum('kantin_cost'));
             }
             $key = "pos:{$date}:{$warehouseId}";
             $keys = array_diff($keys, [$key]);
@@ -469,7 +468,7 @@ class AutoJournalService
 
             return;
         }
-        $total = $gr->items->sum(fn ($i) => (int) $i->qty_received * (float) ($i->purchaseOrderItem?->unit_price ?? $i->product?->buy_price ?? 0));
+        $total = $gr->items->sum(fn ($i) => (int) $i->qty_received * $i->price());
         $this->apply($key, [['date' => Carbon::parse($gr->received_at)->toDateString(), 'description' => 'Penerimaan barang '.($gr->document_number ?: "#{$gr->id}"),
             'division' => 'toko', 'event_code' => 'TK-03', 'lines' => [self::D('11501', $total), self::K('21111', $total)]]], $gr);
     }
@@ -528,7 +527,7 @@ class AutoJournalService
         [$kantin, $own] = $r->items->partition(fn ($i) => $i->transactionDetail?->kantin_cost !== null);
         $kanTotal = (int) $kantin->sum('subtotal');
         $kanCost = (int) round($kantin->sum(fn ($i) => $i->subtotal * $i->transactionDetail->kantin_cost / max(1, $i->transactionDetail->price)));
-        $cost = $own->where('restock_to_inventory', true)->sum(fn ($i) => (int) $i->qty_return * (int) ($i->product?->buy_price ?? 0));
+        $cost = $own->where('restock_to_inventory', true)->sum(fn ($i) => $i->stock_cost ?? (int) $i->qty_return * (int) ($i->product?->buy_price ?? 0));
         $total = (int) $r->total_return_amount;
         $refund = (int) $r->refund_amount;
         $credit = (int) $r->credited_amount;
@@ -549,12 +548,13 @@ class AutoJournalService
 
             return;
         }
-        if (! self::enabledFor($so->finalized_at)) {
+        $date = $so->count_at ?? $so->finalized_at;
+        if (! self::enabledFor($date)) {
             return;
         }
-        $value = $so->items->sum(fn ($i) => (int) ($i->difference ?? 0) * (int) ($i->product?->buy_price ?? 0));
+        $value = $so->items->sum(fn ($i) => $i->stock_cost !== null ? ($i->difference <=> 0) * $i->stock_cost : (int) ($i->difference ?? 0) * (int) ($i->product?->buy_price ?? 0));
         $lines = $value < 0 ? [self::D('51105', -$value), self::K('11501', -$value)] : [self::D('11501', $value), self::K('51105', $value)];
-        $this->apply($key, [['date' => Carbon::parse($so->finalized_at)->toDateString(), 'description' => 'Selisih stock opname '.$so->code, 'division' => 'toko',
+        $this->apply($key, [['date' => Carbon::parse($date)->toDateString(), 'description' => 'Selisih stock opname '.$so->code, 'division' => 'toko',
             'event_code' => 'TK-14', 'lines' => $lines]], $so);
     }
 
@@ -589,7 +589,7 @@ class AutoJournalService
         if (! self::enabledFor($m->created_at)) {
             return;
         }
-        $value = (int) $m->qty * (int) ($m->product?->buy_price ?? 0);
+        $value = (int) ($m->stock_cost ?? (int) $m->qty * (int) ($m->product?->buy_price ?? 0));
         $this->apply($key, [['date' => Carbon::parse($m->created_at)->toDateString(), 'description' => 'Stok awal produk baru '.($m->product?->title ?? ''),
             'division' => 'toko', 'event_code' => 'TK-03', 'lines' => [self::D('11501', $value), self::K('21111', $value)]]], $m);
     }
@@ -599,7 +599,8 @@ class AutoJournalService
     {
         $c = ShiftCashMovement::find($id);
         $key = "cm:{$id}";
-        if (! $c) {
+        // Kas keluar untuk invoice kantin sudah dijurnal oleh invoicenya.
+        if (! $c || KantinInvoice::where('cash_movement_id', $id)->exists()) {
             $this->apply($key, []);
 
             return;

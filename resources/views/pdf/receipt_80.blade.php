@@ -1,4 +1,5 @@
 @php
+    $locale = $locale ?? 'id';
     $line = str_repeat('=', 48);
     $dash = str_repeat('-', 48);
     $formatPrice = fn($v) => 'Rp ' . number_format($v ?? 0, 0, ',', '.');

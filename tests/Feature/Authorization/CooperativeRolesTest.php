@@ -69,19 +69,26 @@ class CooperativeRolesTest extends TestCase
         $this->actingAs($user)->get(route('transactions.index'))->assertForbidden();
     }
 
-    public function test_cashier_pays_suppliers_and_records_expiry_but_not_store_settings(): void
+    public function test_cashier_runs_the_store_but_not_financing_savings_or_accounting(): void
     {
         $user = $this->user('cashier');
 
-        foreach (['payables.pay', 'product-expiry.store', 'consignments.moves.store', 'transactions.store'] as $name) {
+        foreach (['payables.pay', 'product-expiry.store', 'product-expiry.dispose', 'consignments.moves.store', 'consignments.payments.pay', 'transactions.store',
+            'purchase-orders.store', 'goods-receivings.store', 'supplier-returns.store', 'products.store', 'accounting.kantin.invoices.store', 'accounting.kantin.invoices.day', 'accounting.kantin.invoices.pay'] as $name) {
             $this->assertTrue($user->canAny($this->permissionsFor($name)), $name);
         }
-        foreach (['settings.store.update', 'settings.target.update', 'consignments.payments.pay', 'product-expiry.dispose', 'accounting.kantin.invoices.pay'] as $name) {
+        foreach (['settings.store.update', 'settings.target.update', 'accounting.ledger', 'financing.index', 'financing.show', 'financing.documents.show'] as $name) {
             $this->assertFalse($user->canAny($this->permissionsFor($name)), $name);
         }
         $this->actingAs($user)->get(route('product-expiry.index'))->assertOk();
         $this->actingAs($user)->get(route('consignments.index'))->assertOk();
         $this->actingAs($user)->get(route('settings.store'))->assertForbidden();
+        $this->actingAs($user)->get(route('financing.index', 'dana'))->assertForbidden();
+        $forbidden = $user->getAllPermissions()->pluck('name')->filter(fn ($p) => preg_match('/^(financing|savings|shu|deductions|employees|board|accounting|users|roles|permissions|settings)-/', $p));
+        $this->assertSame([], $forbidden->values()->all());
+        // Selain pembiayaan, semua wewenang Kepala Unit Usaha juga ada di Kasir.
+        $unit = Role::findByName('Kepala Unit Usaha')->permissions->pluck('name');
+        $this->assertEqualsCanonicalizing(['financing-access', 'financing-review'], $unit->diff($user->getAllPermissions()->pluck('name'))->values()->all());
     }
 
     public function test_duties_are_split_between_unit_head_treasurer_and_financing_officer(): void

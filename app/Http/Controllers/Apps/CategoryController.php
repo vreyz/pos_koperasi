@@ -21,7 +21,7 @@ class CategoryController extends Controller
         // get categories
         $categories = Category::when(request()->search, function ($categories) {
             $categories = $categories->where('name', 'like', '%'.request()->search.'%');
-        })->latest()->paginate($this->perPage())->withQueryString();
+        })->latest()->tap(fn ($q) => $this->sorted($q, ['name', 'description', 'created_at']))->paginate($this->perPage())->withQueryString();
 
         // return inertia
         return Inertia::render('Dashboard/Categories/Index', [

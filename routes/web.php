@@ -1,27 +1,28 @@
 <?php
 
+use App\Http\Controllers\Apps\AccountingController;
 use App\Http\Controllers\Apps\AgingController;
 use App\Http\Controllers\Apps\AuditLogController;
 use App\Http\Controllers\Apps\BankAccountController;
 use App\Http\Controllers\Apps\BoardController;
 use App\Http\Controllers\Apps\CashierShiftController;
 use App\Http\Controllers\Apps\CategoryController;
+use App\Http\Controllers\Apps\ConsignmentController;
 use App\Http\Controllers\Apps\CrmCampaignController;
 use App\Http\Controllers\Apps\CrmReminderController;
 use App\Http\Controllers\Apps\CustomerController;
 use App\Http\Controllers\Apps\CustomerSegmentController;
 use App\Http\Controllers\Apps\CustomerVoucherController;
-use App\Http\Controllers\Apps\AccountingController;
-use App\Http\Controllers\Apps\ConsignmentController;
-use App\Http\Controllers\Apps\KantinInvoiceController;
 use App\Http\Controllers\Apps\DeductionController;
 use App\Http\Controllers\Apps\DineAreaController;
 use App\Http\Controllers\Apps\DineTableController;
 use App\Http\Controllers\Apps\DiscountApprovalController;
 use App\Http\Controllers\Apps\EmployeeController;
 use App\Http\Controllers\Apps\FinancingController;
+use App\Http\Controllers\Apps\FinancingDocumentController;
 use App\Http\Controllers\Apps\GoodsReceivingController;
 use App\Http\Controllers\Apps\ImportExportController;
+use App\Http\Controllers\Apps\KantinInvoiceController;
 use App\Http\Controllers\Apps\MemberContributionController;
 use App\Http\Controllers\Apps\MemberController;
 use App\Http\Controllers\Apps\MenuSettingController;
@@ -38,11 +39,13 @@ use App\Http\Controllers\Apps\ReceivableController;
 use App\Http\Controllers\Apps\SalesReturnController;
 use App\Http\Controllers\Apps\SettingController;
 use App\Http\Controllers\Apps\ShuController;
+use App\Http\Controllers\Apps\StockCountController;
 use App\Http\Controllers\Apps\StockMutationController;
 use App\Http\Controllers\Apps\StockOpnameController;
 use App\Http\Controllers\Apps\StockTransferController;
 use App\Http\Controllers\Apps\SupplierController;
 use App\Http\Controllers\Apps\SupplierReturnController;
+use App\Http\Controllers\Apps\TableExportController;
 use App\Http\Controllers\Apps\TransactionController;
 use App\Http\Controllers\Apps\UnitController;
 use App\Http\Controllers\Apps\WarehouseController;
@@ -94,12 +97,12 @@ Route::get('/dashboard/access', function () {
 })->middleware(['auth'])->name('dashboard.access');
 
 // Public share routes (no login, but require the transaction access token)
-Route::get('/share/transactions/{invoice}', [DocumentController::class, 'publicInvoice'])
+Route::get('/share/transactions/{invoice}', [DocumentController::class, 'publicInvoice'])->where('invoice', '.*')
     ->middleware('throttle:10,1')
     ->name('transactions.public');
 
 // Customer portal routes (no login, token-based)
-Route::get('/portal/transactions/{invoice}', [PublicPortalController::class, 'showTransaction'])
+Route::get('/portal/transactions/{invoice}', [PublicPortalController::class, 'showTransaction'])->where('invoice', '.*')
     ->middleware('throttle:10,1')
     ->name('portal.transaction');
 Route::post('/portal/receivables/{receivable}/pay', [PublicPortalController::class, 'payReceivable'])
@@ -142,6 +145,12 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         ->middlewareFor(['create', 'store'], 'permission:categories-create')
         ->middlewareFor(['edit', 'update'], 'permission:categories-edit')
         ->middlewareFor('destroy', 'permission:categories-delete');
+    Route::middleware('permission:products-import')->group(function () {
+        Route::get('/products/import', [ImportExportController::class, 'productImport'])->name('products.import');
+        Route::get('/products/import/template', [ImportExportController::class, 'productTemplate'])->name('products.import.template');
+        Route::post('/products/import/preview', [ImportExportController::class, 'previewProducts'])->name('products.import.preview');
+        Route::post('/products/import/commit', [ImportExportController::class, 'commitProducts'])->name('products.import.commit');
+    });
     Route::resource('products', ProductController::class)
         ->middlewareFor(['index', 'show'], 'permission:products-access')
         ->middlewareFor(['create', 'store'], 'permission:products-create')
@@ -150,11 +159,15 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
 
     // import/export
     Route::get('/export/products', [ImportExportController::class, 'exportProducts'])->middleware('permission:products-export')->name('export.products');
-    Route::get('/export/customers', [ImportExportController::class, 'exportCustomers'])->middleware('permission:customers-export')->name('export.customers');
+    Route::get('/export/customers', [EmployeeController::class, 'export'])->middleware('permission:customers-export')->name('customers.export');
     Route::get('/export/transactions', [ImportExportController::class, 'exportTransactions'])->middleware('permission:transactions-access|transactions-view')->name('export.transactions');
-    Route::post('/import/products', [ImportExportController::class, 'importProducts'])->middleware('permission:products-import')->name('import.products');
-    Route::post('/import/customers', [ImportExportController::class, 'importCustomers'])->middleware('permission:customers-import')->name('import.customers');
-    Route::get('/import/template/{type}', [ImportExportController::class, 'downloadTemplate'])->name('import.template');
+    Route::middleware('permission:customers-import')->group(function () {
+        Route::get('/customers/import', [EmployeeController::class, 'import'])->name('customers.import');
+        Route::get('/customers/import/template', [EmployeeController::class, 'template'])->name('customers.import.template');
+        Route::post('/customers/import/preview', [EmployeeController::class, 'previewImport'])->name('customers.import.preview');
+        Route::post('/customers/import/commit', [EmployeeController::class, 'commitImport'])->name('customers.import.commit');
+    });
+    Route::post('/export/table', TableExportController::class)->name('export.table');
     Route::resource('pricing-rules', PricingRuleController::class)
         ->except(['show'])
         ->middlewareFor('index', 'permission:pricing-rules-access')
@@ -167,6 +180,12 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::get('stock-opnames', [StockOpnameController::class, 'index'])->middleware('permission:stock-opnames-access')->name('stock-opnames.index');
     Route::get('stock-opnames/create', [StockOpnameController::class, 'create'])->middleware('permission:stock-opnames-create')->name('stock-opnames.create');
     Route::post('stock-opnames', [StockOpnameController::class, 'store'])->middleware('permission:stock-opnames-create')->name('stock-opnames.store');
+    Route::middleware('permission:stock-opnames-create')->group(function () {
+        Route::get('stock-opnames/count', [StockCountController::class, 'index'])->name('stock-opnames.count');
+        Route::get('stock-opnames/count/sheet', [StockCountController::class, 'sheet'])->name('stock-opnames.count.sheet');
+        Route::post('stock-opnames/count/preview', [StockCountController::class, 'preview'])->name('stock-opnames.count.preview');
+        Route::post('stock-opnames/count/commit', [StockCountController::class, 'commit'])->name('stock-opnames.count.commit');
+    });
     Route::get('stock-opnames/{stockOpname}', [StockOpnameController::class, 'show'])->middleware('permission:stock-opnames-access')->name('stock-opnames.show');
     Route::patch('stock-opnames/{stockOpname}', [StockOpnameController::class, 'update'])->middleware('permission:stock-opnames-create')->name('stock-opnames.update');
     Route::post('stock-opnames/{stockOpname}/items', [StockOpnameController::class, 'storeItem'])->middleware('permission:stock-opnames-create')->name('stock-opnames.items.store');
@@ -229,6 +248,11 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::post('financing-import/commit', [FinancingController::class, 'commitImport'])->middleware('permission:financing-import')->name('financing.import.commit');
     Route::put('financing-settings/{type}', [FinancingController::class, 'updateSettings'])->whereIn('type', ['dana', 'barang'])->middleware('permission:financing-approve')->name('financing.settings');
     Route::post('financing-installments/{installment}/toggle', [FinancingController::class, 'toggleInstallment'])->middleware('permission:financing-disburse')->name('financing.installments.toggle');
+    Route::put('financing-document-types', [FinancingDocumentController::class, 'types'])->middleware('permission:financing-create')->name('financing.document-types');
+    Route::post('financing/item/{financing}/documents', [FinancingDocumentController::class, 'store'])->middleware('permission:financing-create')->name('financing.documents.store');
+    Route::get('financing-documents/{document}', [FinancingDocumentController::class, 'show'])->middleware('permission:financing-access')->name('financing.documents.show');
+    Route::post('financing-documents/{document}', [FinancingDocumentController::class, 'update'])->middleware('permission:financing-create')->name('financing.documents.update');
+    Route::delete('financing-documents/{document}', [FinancingDocumentController::class, 'destroy'])->middleware('permission:financing-create')->name('financing.documents.destroy');
     Route::get('financing/item/{financing}', [FinancingController::class, 'show'])->middleware('permission:financing-access')->name('financing.show');
     Route::get('financing/item/{financing}/edit', [FinancingController::class, 'edit'])->middleware('permission:financing-create')->name('financing.edit');
     Route::put('financing/item/{financing}', [FinancingController::class, 'update'])->middleware('permission:financing-create')->name('financing.update');
@@ -274,9 +298,10 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         Route::put('accounts/{account}', [AccountingController::class, 'updateAccount'])->middleware('permission:accounting-manage')->name('accounts.update');
         Route::get('kantin', [AccountingController::class, 'kantin'])->middleware('permission:accounting-access|kantin-manage')->name('kantin');
         Route::get('kantin/sales', [KantinInvoiceController::class, 'sales'])->middleware('permission:accounting-access|kantin-manage')->name('kantin.sales');
+        Route::post('kantin/invoices/day', [KantinInvoiceController::class, 'storeDay'])->middleware('permission:accounting-create|kantin-manage')->name('kantin.invoices.day');
         Route::post('kantin/invoices', [KantinInvoiceController::class, 'store'])->middleware('permission:accounting-create|kantin-manage')->name('kantin.invoices.store');
         Route::get('kantin/invoices/{invoice}/print', [KantinInvoiceController::class, 'print'])->middleware('permission:accounting-access|kantin-manage')->name('kantin.invoices.print');
-        Route::post('kantin/invoices/{invoice}/pay', [KantinInvoiceController::class, 'pay'])->middleware('permission:accounting-create')->name('kantin.invoices.pay');
+        Route::post('kantin/invoices/{invoice}/pay', [KantinInvoiceController::class, 'pay'])->middleware('permission:accounting-create|kantin-pay')->name('kantin.invoices.pay');
         Route::delete('kantin/invoices/{invoice}', [KantinInvoiceController::class, 'destroy'])->middleware('permission:accounting-create|kantin-manage')->name('kantin.invoices.destroy');
         Route::put('settings', [AccountingController::class, 'updateSettings'])->middleware('permission:accounting-manage')->name('settings');
         Route::get('opening', [AccountingController::class, 'opening'])->middleware('permission:accounting-access')->name('opening');
@@ -349,6 +374,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
 
     // route customer history
     Route::get('/customers/{customer}/history', [CustomerController::class, 'getHistory'])->middleware('permission:transactions-access|transactions-view')->name('customers.history');
+    Route::patch('/customers/{customer}/phone', [CustomerController::class, 'updatePhone'])->middleware('permission:transactions-access|customers-edit')->name('customers.phone');
     Route::put('/customers/{customer}/segments', [CustomerController::class, 'syncSegments'])->middleware('permission:customers-edit')->name('customers.segments.sync');
     Route::match(['post', 'put'], '/customers/{customer}/upgrade-member', [CustomerController::class, 'upgradeToMember'])
         ->middleware('permission:customers-edit')
@@ -381,10 +407,11 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
 
     // route transaction store
     Route::post('/transactions/store', [TransactionController::class, 'store'])->middleware(['permission:transactions-access', 'active_shift'])->name('transactions.store');
-    Route::get('/transactions/{invoice}/status', [TransactionController::class, 'status'])->middleware('permission:transactions-access')->name('transactions.status');
-    Route::get('/transactions/{invoice}/qr', [TransactionController::class, 'qrisImage'])->middleware('permission:transactions-access')->name('transactions.qr');
-    Route::get('/transactions/{invoice}/print', [TransactionController::class, 'print'])->middleware('permission:transactions-access|transactions-view')->name('transactions.print');
+    Route::get('/transactions/{invoice}/status', [TransactionController::class, 'status'])->where('invoice', '.*')->middleware('permission:transactions-access')->name('transactions.status');
+    Route::get('/transactions/{invoice}/qr', [TransactionController::class, 'qrisImage'])->where('invoice', '.*')->middleware('permission:transactions-access')->name('transactions.qr');
+    Route::get('/transactions/{invoice}/print', [TransactionController::class, 'print'])->where('invoice', '.*')->middleware('permission:transactions-access|transactions-view')->name('transactions.print');
     Route::get('/transactions/history', [TransactionController::class, 'history'])->middleware('permission:transactions-access|transactions-view')->name('transactions.history');
+    Route::get('/transactions/{transaction}/whatsapp', [TransactionController::class, 'whatsapp'])->middleware('permission:transactions-access|transactions-view')->name('transactions.whatsapp');
     Route::post('/transactions/{transaction}/share-campaign', [CrmCampaignController::class, 'shareTransaction'])->middleware('permission:crm-campaigns-create')->name('transactions.share-campaign');
     Route::get('/transactions/history/{transaction}/sales-return/create', [SalesReturnController::class, 'create'])->middleware('permission:sales-returns-create')->name('sales-returns.create');
     Route::post('/transactions/history/{transaction}/sales-return', [SalesReturnController::class, 'store'])->middleware('permission:sales-returns-create')->name('sales-returns.store');
@@ -397,6 +424,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::get('/purchase-orders/create', [PurchaseOrderController::class, 'create'])->middleware('permission:purchase-orders-create')->name('purchase-orders.create');
     Route::post('/purchase-orders', [PurchaseOrderController::class, 'store'])->middleware('permission:purchase-orders-create')->name('purchase-orders.store');
     Route::get('/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'show'])->middleware('permission:purchase-orders-access')->name('purchase-orders.show');
+    Route::get('/purchase-orders/{purchaseOrder}/print', [PurchaseOrderController::class, 'print'])->middleware('permission:purchase-orders-access')->name('purchase-orders.print');
     Route::post('/purchase-orders/{purchaseOrder}/place', [PurchaseOrderController::class, 'placeOrder'])->middleware('permission:purchase-orders-update')->name('purchase-orders.place');
     Route::post('/purchase-orders/{purchaseOrder}/cancel', [PurchaseOrderController::class, 'cancel'])->middleware('permission:purchase-orders-update')->name('purchase-orders.cancel');
 
@@ -469,10 +497,10 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::post('/payables/{payable}/pay', [PayableController::class, 'pay'])->middleware('permission:payables-pay')->name('payables.pay');
 
     // pdf documents
-    Route::get('/documents/transactions/{invoice}/pdf/invoice', [DocumentController::class, 'invoice'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.invoice');
-    Route::get('/documents/transactions/{invoice}/pdf/receipt/{size?}', [DocumentController::class, 'receipt'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.receipt');
-    Route::get('/documents/transactions/{invoice}/print/thermal', [DocumentController::class, 'thermalPrint'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.thermal');
-    Route::get('/documents/transactions/{invoice}/pdf/shipping', [DocumentController::class, 'shipping'])->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.shipping');
+    Route::get('/documents/transactions/{invoice}/pdf/invoice', [DocumentController::class, 'invoice'])->where('invoice', '.*')->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.invoice');
+    Route::get('/documents/transactions/{invoice}/pdf/receipt/{size?}', [DocumentController::class, 'receipt'])->where('invoice', '.*')->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.receipt');
+    Route::get('/documents/transactions/{invoice}/print/thermal', [DocumentController::class, 'thermalPrint'])->where('invoice', '.*')->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.thermal');
+    Route::get('/documents/transactions/{invoice}/pdf/shipping', [DocumentController::class, 'shipping'])->where('invoice', '.*')->middleware('permission:transactions-access|transactions-view')->name('pdf.transactions.shipping');
     Route::get('/documents/receivables/{receivable}/pdf', [DocumentController::class, 'receivable'])->middleware('permission:receivables-access')->name('pdf.receivables.show');
     Route::get('/documents/payables/{payable}/pdf', [DocumentController::class, 'payable'])->middleware('permission:payables-access|payables-view')->name('pdf.payables.show');
 

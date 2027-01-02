@@ -45,20 +45,23 @@ export default {
                 ],
             },
             colors: {
-                // Primary - biru tua Koperasi (selaras halaman login)
+                // Primary - biru tua Koperasi; berganti menurut kelompok menu (resources/css/menu-colors.css)
                 primary: {
-                    50: "#eef3fa",
-                    100: "#d8e3f3",
-                    200: "#b3c8e7",
-                    300: "#84a5d6",
-                    400: "#5a84c2",
-                    500: "#2f63a8",
-                    600: "#244f8d",
-                    700: "#1c3f73",
-                    800: "#15305a",
-                    900: "#0f2444",
+                    50: "rgb(var(--color-primary-50) / <alpha-value>)",
+                    100: "rgb(var(--color-primary-100) / <alpha-value>)",
+                    200: "rgb(var(--color-primary-200) / <alpha-value>)",
+                    300: "rgb(var(--color-primary-300) / <alpha-value>)",
+                    400: "rgb(var(--color-primary-400) / <alpha-value>)",
+                    500: "rgb(var(--color-primary-500) / <alpha-value>)",
+                    600: "rgb(var(--color-primary-600) / <alpha-value>)",
+                    700: "rgb(var(--color-primary-700) / <alpha-value>)",
+                    800: "rgb(var(--color-primary-800) / <alpha-value>)",
+                    900: "rgb(var(--color-primary-900) / <alpha-value>)",
                     950: "#0b1f3a",
                 },
+                // Warna kelompok menu: menu = di atas biru tua (sidebar), section = di atas putih (header)
+                menu: "rgb(var(--menu-color) / <alpha-value>)",
+                section: "rgb(var(--section-color) / <alpha-value>)",
                 // Accent - emas Koperasi
                 accent: {
                     50: "#fdf8eb",

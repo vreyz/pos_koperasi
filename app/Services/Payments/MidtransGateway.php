@@ -41,7 +41,7 @@ class MidtransGateway
 
         $payload = [
             'transaction_details' => [
-                'order_id' => $orderId ?? $transaction->invoice,
+                'order_id' => $orderId ?? PaymentGatewayManager::orderId($transaction),
                 'gross_amount' => $amount ?? (int) $transaction->grand_total,
             ],
             'customer_details' => [
@@ -68,7 +68,7 @@ class MidtransGateway
         }
 
         return [
-            'reference' => $response->json('order_id', $orderId ?? $transaction->invoice),
+            'reference' => $response->json('order_id', $orderId ?? PaymentGatewayManager::orderId($transaction)),
             'payment_url' => $response->json('redirect_url'),
             'token' => $response->json('token'),
             'raw' => $response->json(),

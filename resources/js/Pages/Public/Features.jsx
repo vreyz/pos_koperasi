@@ -85,7 +85,7 @@ const modules = [
         screenshot: "/screenshots/19-members.png",
         features: [
             "Manajemen customer + wilayah Indonesia",
-            "Member tiers (regular, silver, gold, platinum)",
+            "Member categories (cooperative member, non-member employee, general)",
             "Poin loyalty (earn & redeem)",
             "Voucher pelanggan",
             "Segmentasi otomatis (manual & rule-based)",

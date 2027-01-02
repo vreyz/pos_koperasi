@@ -60,6 +60,7 @@ class PermissionSeeder extends Seeder
         $create('consignments-move');
         $create('consignments-pay');
         $create('kantin-manage');
+        $create('kantin-pay');
         $create('transactions-view');
         $create('suppliers-view');
         $create('payables-view');

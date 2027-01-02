@@ -4,7 +4,7 @@ import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconPencilPlus, IconDeviceFloppy, IconX } from "@tabler/icons-react";
 import { Field, PageHeader, Panel, btn, inputClass, useFlashToasts } from "@/Components/Cooperative/ui";
 import { MoneyInput, SearchSelect, employeeOptions } from "@/Components/Cooperative/inputs";
-import { AccountingTabs, DivisionBadge, idr } from "@/Components/Accounting/shared";
+import { DivisionBadge, idr } from "@/Components/Accounting/shared";
 
 const pad = (n) => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -143,7 +143,6 @@ export default function Record({ divisions, events, accounts, employees, kantinS
         <>
             <Head title="Catat Kejadian" />
             <PageHeader icon={IconPencilPlus} title="Catat Kejadian" subtitle="Pilih kejadian di divisi Anda; aplikasi menyusun jurnal debit/kredit secara otomatis." />
-            <AccountingTabs />
             <div className="mb-3 flex flex-wrap gap-1.5">
                 {divisionKeys.map((d) => (
                     <button

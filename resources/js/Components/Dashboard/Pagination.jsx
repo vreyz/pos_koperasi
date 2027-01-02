@@ -1,31 +1,54 @@
-import React, { useState } from "react";
-import { Link, router } from "@inertiajs/react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link, router, usePage } from "@inertiajs/react";
 import {
     IconChevronRight,
     IconChevronLeft,
     IconDots,
 } from "@tabler/icons-react";
 
+const PER_PAGE_OPTIONS = [10, 50, 100, 500];
+
 /**
- * Pagination — robust & responsive.
- * Handles Laravel paginator links: prev/next (locale-proof), ellipsis,
- * disabled states, and wraps gracefully on mobile.
+ * Pagination — baris halaman yang tetap di bawah layar.
+ * Digambar ke #page-footer (DashboardLayout), di luar area yang digulir, jadi tidak ikut ter-scroll.
+ * Boleh dipasang tanpa syarat last_page: baris ini menyembunyikan diri bila datanya sedikit.
  */
 export default function Pagination({ links }) {
-    if (!links || links.length <= 3) return null;
+    const { props } = usePage();
+    const [footer, setFooter] = useState(null);
 
-    const [perPage, setPerPage] = useState(
-        () => new URLSearchParams(window.location.search).get("per_page") || "10"
-    );
+    useEffect(() => setFooter(document.getElementById("page-footer")), []);
+
+    const params = new URLSearchParams(window.location.search);
+    // Jumlah per halaman yang benar-benar dipakai server, diambil dari data halaman ini sendiri.
+    const paginator = Object.values(props).find((p) => p?.links && p.links === links);
+    const perPage = Number(paginator?.per_page ?? params.get("per_page")) || 10;
+
+    // Tetap tampil setelah jumlah per halaman diganti, supaya pilihannya bisa dikembalikan.
+    if (!links?.length || (links.length <= 3 && !params.has("per_page") && (paginator?.total ?? 0) <= PER_PAGE_OPTIONS[0])) return null;
+
+    const options = [...new Set([...PER_PAGE_OPTIONS, perPage])].sort((a, b) => a - b);
+
+    // Cukup nomor pertama, terakhir, dan tetangga halaman aktif, supaya muat satu baris.
+    const activePage = Number(links.find((l) => l.active)?.label) || 1;
+    const lastPage = Number(links[links.length - 2]?.label) || 1;
+    const items = links.filter((l, i) => {
+        if (i === 0 || i === links.length - 1) return true;
+        const n = Number(l.label);
+        return n === 1 || n === lastPage || Math.abs(n - activePage) <= 1;
+    }).flatMap((l, i, all) => {
+        const gap = Number(l.label) - Number(all[i - 1]?.label) > 1;
+        return gap ? [{ url: null, label: "..." }, l] : [l];
+    });
+
+    const toTop = () => document.querySelector("main")?.scrollTo({ top: 0 });
 
     const changePerPage = (value) => {
-        setPerPage(value);
         const url = new URL(window.location.href);
         url.searchParams.set("per_page", value);
-        router.get(url.pathname + url.search, {}, {
-            preserveState: true,
-            preserveScroll: true,
-        });
+        url.searchParams.delete("page"); // halaman lama bisa sudah tidak ada
+        router.get(url.pathname + url.search, {}, { preserveState: true, preserveScroll: true, onSuccess: toTop });
     };
 
     const numericLabels = links
@@ -48,19 +71,23 @@ export default function Pagination({ links }) {
         item.label.includes("Previous") ||
         item.label.includes("Sebelumnya");
     const isNext = (item, i) =>
-        i === links.length - 1 ||
+        i === items.length - 1 ||
         item.label.includes("Next") ||
         item.label.includes("Berikutnya");
     const isEllipsis = (item) =>
         !item.url && !/^\d+$/.test(item.label) && !isPrev(item, 0) && !isNext(item, links.length - 1);
 
-    return (
+    const nav = (
         <nav
             aria-label="Pagination"
-            className="mt-4 lg:mt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+            className={`flex items-center justify-between gap-3 ${
+                footer
+                    ? "border-t border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 md:px-5 lg:px-6"
+                    : "mt-4"
+            }`}
         >
-            <div className="order-2 sm:order-1 flex items-center gap-3 flex-wrap">
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-3">
+                <p className="whitespace-nowrap text-sm text-slate-500 dark:text-slate-400">
                     Halaman <span className="font-medium text-slate-700 dark:text-slate-200">{current}</span> dari{" "}
                     <span className="font-medium text-slate-700 dark:text-slate-200">{total}</span>
                 </p>
@@ -70,24 +97,24 @@ export default function Pagination({ links }) {
                     <select
                         value={perPage}
                         onChange={(e) => changePerPage(e.target.value)}
-                        className="py-1 px-2 rounded-lg text-sm border bg-white text-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-800 border-slate-200 focus:outline-none focus:ring-0"
+                        className="py-1 pl-2 pr-8 rounded-lg text-sm border bg-white text-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-800 border-slate-200 focus:outline-none focus:ring-0"
                         aria-label="Jumlah data per halaman"
                     >
-                        <option value="10">10</option>
-                        <option value="25">25</option>
-                        <option value="50">50</option>
+                        {options.map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
-                    <span className="hidden sm:inline">per halaman</span>
+                    <span className="hidden whitespace-nowrap xl:inline">per halaman</span>
                 </label>
             </div>
 
-            <ul className="order-1 sm:order-2 flex flex-wrap items-center justify-end gap-1.5">
-                {links.map((item, i) => {
+            <ul className="flex items-center justify-end gap-1.5">
+                {items.map((item, i) => {
                     if (isPrev(item, i)) {
                         return item.url ? (
                             <Link
                                 key={i}
                                 href={item.url}
+                                preserveState
+                                onSuccess={toTop}
                                 className={baseBtn}
                                 aria-label="Halaman sebelumnya"
                             >
@@ -110,6 +137,8 @@ export default function Pagination({ links }) {
                             <Link
                                 key={i}
                                 href={item.url}
+                                preserveState
+                                onSuccess={toTop}
                                 className={baseBtn}
                                 aria-label="Halaman berikutnya"
                             >
@@ -131,7 +160,7 @@ export default function Pagination({ links }) {
                         return (
                             <span
                                 key={i}
-                                className={`${baseBtn} ${disabledBtn}`}
+                                className={`${baseBtn} ${disabledBtn} max-md:hidden`}
                                 aria-disabled="true"
                             >
                                 <IconDots size={16} />
@@ -143,8 +172,10 @@ export default function Pagination({ links }) {
                         <Link
                             key={i}
                             href={item.url}
+                            preserveState
+                                onSuccess={toTop}
                             aria-current={item.active ? "page" : undefined}
-                            className={`${baseBtn} px-2.5 ${item.active ? activeBtn : ""}`}
+                            className={`${baseBtn} px-2.5 ${item.active ? activeBtn : "max-md:hidden"}`}
                         >
                             {item.label}
                         </Link>
@@ -153,4 +184,6 @@ export default function Pagination({ links }) {
             </ul>
         </nav>
     );
+
+    return footer ? createPortal(nav, footer) : nav;
 }

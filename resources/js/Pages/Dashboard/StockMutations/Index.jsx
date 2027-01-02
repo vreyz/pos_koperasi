@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import { Head, router } from "@inertiajs/react";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
@@ -104,14 +105,14 @@ export default function Index({ stockMutations, products, warehouses = [], filte
                 <Table>
                     <Table.Thead>
                         <tr>
-                            <Table.Th>Produk</Table.Th>
-                            <Table.Th>Tipe</Table.Th>
-                            <Table.Th>Qty</Table.Th>
-                            <Table.Th>Before / After</Table.Th>
-                            <Table.Th>Gudang</Table.Th>
-                            <Table.Th>Referensi</Table.Th>
-                            <Table.Th>Dibuat Oleh</Table.Th>
-                            <Table.Th>Waktu</Table.Th>
+                            <Table.Th><SortLink by="product.title">Produk</SortLink></Table.Th>
+                            <Table.Th><SortLink by="mutation_type">Tipe</SortLink></Table.Th>
+                            <Table.Th><SortLink by="qty">Qty</SortLink></Table.Th>
+                            <Table.Th><SortLink by="stock_before">Before / After</SortLink></Table.Th>
+                            <Table.Th><SortLink by="warehouse.name">Gudang</SortLink></Table.Th>
+                            <Table.Th><SortLink by="reference">Referensi</SortLink></Table.Th>
+                            <Table.Th><SortLink by="creator.name">Dibuat Oleh</SortLink></Table.Th>
+                            <Table.Th><SortLink by="created_at">Waktu</SortLink></Table.Th>
                         </tr>
                     </Table.Thead>
                     <Table.Tbody>
@@ -173,9 +174,7 @@ export default function Index({ stockMutations, products, warehouses = [], filte
                 </Table>
             </Table.Card>
 
-            {stockMutations.last_page > 1 && (
-                <Pagination links={stockMutations.links} />
-            )}
+            <Pagination links={stockMutations.links} />
         </>
     );
 }

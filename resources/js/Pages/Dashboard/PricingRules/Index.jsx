@@ -1,6 +1,7 @@
 import React from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
@@ -52,7 +53,7 @@ const targetLabel = (rule) => {
 const customerScopeLabel = (scope) => {
     if (scope === "walk_in") return "Umum";
     if (scope === "registered") return "Pelanggan";
-    if (scope === "member") return "Member";
+    if (scope === "member") return "Kategori Member";
     return "Semua";
 };
 
@@ -180,13 +181,13 @@ export default function Index({ rules, filters, summary = {}, recentAudits = [] 
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Rule</Table.Th>
-                                <Table.Th>Target</Table.Th>
-                                <Table.Th>Scope</Table.Th>
-                                <Table.Th>Jenis</Table.Th>
-                                <Table.Th>Diskon</Table.Th>
-                                <Table.Th>Priority</Table.Th>
-                                <Table.Th>Status</Table.Th>
+                                <Table.Th><SortLink by="name">Rule</SortLink></Table.Th>
+                                <Table.Th><SortLink by="target_type">Target</SortLink></Table.Th>
+                                <Table.Th><SortLink by="customer_scope">Scope</SortLink></Table.Th>
+                                <Table.Th><SortLink by="kind">Jenis</SortLink></Table.Th>
+                                <Table.Th><SortLink by="discount">Diskon</SortLink></Table.Th>
+                                <Table.Th><SortLink by="priority">Priority</SortLink></Table.Th>
+                                <Table.Th><SortLink by="status">Status</SortLink></Table.Th>
                                 <Table.Th className="w-28 text-center">Aksi</Table.Th>
                             </tr>
                         </Table.Thead>
@@ -277,7 +278,7 @@ export default function Index({ rules, filters, summary = {}, recentAudits = [] 
                     </Table>
                 </Table.Card>
 
-                {rules.last_page > 1 && <Pagination links={rules.links} />}
+                <Pagination links={rules.links} />
 
                 {recentAudits.length > 0 && (
                     <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">

@@ -1,0 +1,138 @@
+/*
+ * Warna per kelompok menu (key di resources/js/Utils/Menu.jsx).
+ * --menu-color: ikon di sidebar biru tua. --section-color: judul dan garis header.
+ * DashboardLayout/Navbar memasang data-section di <html>, sehingga tombol, tautan, dan judul tabel
+ * (kelas primary-*) ikut warna kelompok. Beranda dan Anggota Koperasi memakai biru bawaan.
+ */
+:root,
+.light-surface {
+    --color-primary-50: 238 243 250;
+    --color-primary-100: 216 227 243;
+    --color-primary-200: 179 200 231;
+    --color-primary-300: 132 165 214;
+    --color-primary-400: 90 132 194;
+    --color-primary-500: 47 99 168;
+    --color-primary-600: 36 79 141;
+    --color-primary-700: 28 63 115;
+    --color-primary-800: 21 48 90;
+    --color-primary-900: 15 36 68;
+}
+
+:root {
+    --menu-color: 255 212 121;
+    --section-color: 176 131 42;
+}
+
+[data-section="home"] { --section-color: 176 131 42; --menu-color: 255 212 121; }
+[data-section="shop"] { --section-color: 15 133 122; --menu-color: 79 209 193; }
+[data-section="stock"] { --section-color: 194 84 15; --menu-color: 255 163 102; }
+[data-section="purchasing"] { --section-color: 109 79 208; --menu-color: 179 160 255; }
+[data-section="cooperative"] { --section-color: 47 99 168; --menu-color: 130 180 245; }
+[data-section="savingsShu"] { --section-color: 55 128 42; --menu-color: 147 217 127; }
+[data-section="financing"] { --section-color: 184 53 122; --menu-color: 255 147 184; }
+[data-section="accounting"] { --section-color: 10 119 156; --menu-color: 111 208 242; }
+[data-section="promo"] { --section-color: 142 63 174; --menu-color: 224 160 240; }
+[data-section="settings"] { --section-color: 91 107 130; --menu-color: 180 192 210; }
+
+/* Cetakan tetap biru bawaan. */
+@media screen {
+    html[data-section="shop"] {
+        --color-primary-50: 236 245 244;
+        --color-primary-100: 214 234 232;
+        --color-primary-200: 173 214 210;
+        --color-primary-300: 123 188 182;
+        --color-primary-400: 73 162 154;
+        --color-primary-500: 15 133 122;
+        --color-primary-600: 13 113 104;
+        --color-primary-700: 11 93 85;
+        --color-primary-800: 8 73 67;
+        --color-primary-900: 6 56 51;
+    }
+    html[data-section="stock"] {
+        --color-primary-50: 250 241 236;
+        --color-primary-100: 245 226 214;
+        --color-primary-200: 234 197 173;
+        --color-primary-300: 221 161 123;
+        --color-primary-400: 209 125 73;
+        --color-primary-500: 194 84 15;
+        --color-primary-600: 165 71 13;
+        --color-primary-700: 136 59 11;
+        --color-primary-800: 107 46 8;
+        --color-primary-900: 81 35 6;
+    }
+    html[data-section="purchasing"] {
+        --color-primary-50: 243 241 251;
+        --color-primary-100: 230 225 247;
+        --color-primary-200: 205 195 239;
+        --color-primary-300: 175 158 229;
+        --color-primary-400: 144 121 219;
+        --color-primary-500: 109 79 208;
+        --color-primary-600: 93 67 177;
+        --color-primary-700: 76 55 146;
+        --color-primary-800: 60 43 114;
+        --color-primary-900: 46 33 87;
+    }
+    html[data-section="savingsShu"] {
+        --color-primary-50: 239 245 238;
+        --color-primary-100: 221 233 219;
+        --color-primary-200: 187 212 183;
+        --color-primary-300: 145 185 138;
+        --color-primary-400: 103 158 93;
+        --color-primary-500: 55 128 42;
+        --color-primary-600: 47 109 36;
+        --color-primary-700: 39 90 29;
+        --color-primary-800: 30 70 23;
+        --color-primary-900: 23 54 18;
+    }
+    html[data-section="financing"] {
+        --color-primary-50: 249 239 244;
+        --color-primary-100: 243 221 232;
+        --color-primary-200: 231 186 210;
+        --color-primary-300: 216 144 182;
+        --color-primary-400: 201 101 154;
+        --color-primary-500: 184 53 122;
+        --color-primary-600: 156 45 104;
+        --color-primary-700: 129 37 85;
+        --color-primary-800: 101 29 67;
+        --color-primary-900: 77 22 51;
+    }
+    html[data-section="accounting"] {
+        --color-primary-50: 235 244 247;
+        --color-primary-100: 213 232 238;
+        --color-primary-200: 172 209 221;
+        --color-primary-300: 120 180 201;
+        --color-primary-400: 69 152 180;
+        --color-primary-500: 10 119 156;
+        --color-primary-600: 9 101 133;
+        --color-primary-700: 7 83 109;
+        --color-primary-800: 6 65 86;
+        --color-primary-900: 4 50 66;
+    }
+    html[data-section="promo"] {
+        --color-primary-50: 246 240 249;
+        --color-primary-100: 236 222 241;
+        --color-primary-200: 217 190 227;
+        --color-primary-300: 193 149 210;
+        --color-primary-400: 169 109 193;
+        --color-primary-500: 142 63 174;
+        --color-primary-600: 121 54 148;
+        --color-primary-700: 99 44 122;
+        --color-primary-800: 78 35 96;
+        --color-primary-900: 60 26 73;
+    }
+    html[data-section="settings"] {
+        --color-primary-50: 242 243 245;
+        --color-primary-100: 227 230 234;
+        --color-primary-200: 199 205 213;
+        --color-primary-300: 165 174 186;
+        --color-primary-400: 130 143 160;
+        --color-primary-500: 91 107 130;
+        --color-primary-600: 77 91 111;
+        --color-primary-700: 64 75 91;
+        --color-primary-800: 50 59 72;
+        --color-primary-900: 38 45 55;
+    }
+
+    html[data-section]:not(.dark) main :is(thead, .list-head):not(.light-surface *) { background-color: rgb(var(--color-primary-50)); }
+    html[data-section]:not(.dark) main thead th:not(.light-surface *) { color: rgb(var(--color-primary-700)); }
+}

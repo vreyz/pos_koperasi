@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 
+/** Sama dengan `key` dari server (TransactionController::cartState). */
+export const rowKey = (product, customPrice = null, itemName = null) => (customPrice === null ? product.id : `${product.id}@${customPrice}@${itemName ?? ""}`);
+
 /**
  * Isi keranjang kasir. Layar berubah seketika, lalu server menyusul satu per satu
  * sesuai urutan (scan cepat tidak saling mendahului). Jawaban server selalu berisi
@@ -52,20 +55,21 @@ export default function useCart(initial, pricingParams, onError) {
         return job;
     }, []);
 
-    // Baris dikenali dari barangnya, karena nomor baris baru diketahui setelah server menjawab.
-    const rowId = (productId) => server.current.items.find((item) => item.product_id === productId)?.id;
+    // Baris dikenali dari barangnya (dan harga serta namanya, untuk Input Manual), karena nomor baris baru diketahui setelah server menjawab.
+    const rowId = (key) => server.current.items.find((item) => item.key === key)?.id;
 
-    const add = (product, unit = null, qty = 1) => {
+    const add = (product, unit = null, qty = 1, customPrice = null, itemName = null) => {
+        const key = rowKey(product, customPrice, itemName);
         setCart((now) => {
-            const row = now.items.find((item) => item.product_id === product.id);
-            const unitPrice = Number(unit?.sell_price ?? product.sell_price ?? 0);
+            const row = now.items.find((item) => item.key === key);
+            const unitPrice = Number(customPrice ?? unit?.sell_price ?? product.sell_price ?? 0);
             const items = row
                 ? now.items.map((item) =>
                       item === row ? { ...item, qty: item.qty + qty, price: (item.price / item.qty) * (item.qty + qty) } : item
                   )
                 : [
                       ...now.items,
-                      { id: `tmp-${product.id}`, product_id: product.id, title: product.title, unit_code: unit?.code, qty, price: unitPrice * qty },
+                      { id: `tmp-${key}`, key, custom_price: customPrice, item_name: itemName, product_id: product.id, title: itemName ?? product.title, unit_code: unit?.code, qty, price: unitPrice * qty },
                   ];
             return { ...now, items };
         });
@@ -75,27 +79,29 @@ export default function useCart(initial, pricingParams, onError) {
                 product_id: product.id,
                 qty,
                 unit_id: unit?.unit_id,
+                custom_price: customPrice,
+                item_name: itemName,
             })
         );
     };
 
-    const setQty = (productId, qty) => {
+    const setQty = (key, qty) => {
         setCart((now) => ({
             ...now,
             items: now.items.map((item) =>
-                item.product_id === productId ? { ...item, qty, price: (item.price / item.qty) * qty } : item
+                item.key === key ? { ...item, qty, price: (item.price / item.qty) * qty } : item
             ),
         }));
         return run(() => {
-            const id = rowId(productId);
+            const id = rowId(key);
             return id && axios.patch(route("transactions.updateCart", id), { ...params.current, qty });
         });
     };
 
-    const remove = (productId) => {
-        setCart((now) => ({ ...now, items: now.items.filter((item) => item.product_id !== productId) }));
+    const remove = (key) => {
+        setCart((now) => ({ ...now, items: now.items.filter((item) => item.key !== key) }));
         return run(() => {
-            const id = rowId(productId);
+            const id = rowId(key);
             return id && axios.delete(route("transactions.destroyCart", id), { data: params.current });
         });
     };

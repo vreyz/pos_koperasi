@@ -8,22 +8,39 @@ use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
+use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
-class ArrayExport extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithColumnFormatting, WithCustomValueBinder, WithHeadings, WithStrictNullComparison
+class ArrayExport extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithColumnFormatting, WithCustomValueBinder, WithHeadings, WithStrictNullComparison, WithTitle
 {
+    private string $title = 'Worksheet';
+
     /**
      * @param  array<int, string>  $headings
      * @param  array<int, array<int, mixed>>  $rows
      * @param  array<string, string>  $formats  kolom => format, mis. ['B' => '@'] agar NIP tetap teks
+     * @param  array<int, string>  $formulas  kolom yang isinya rumus buatan aplikasi, mis. ['G']
      */
     public function __construct(
         private readonly array $headings,
         private readonly array $rows,
         private readonly array $formats = [],
+        private readonly array $formulas = [],
     ) {}
+
+    public function named(string $title): static
+    {
+        $this->title = $title;
+
+        return $this;
+    }
+
+    public function title(): string
+    {
+        return $this->title;
+    }
 
     public function headings(): array
     {
@@ -45,6 +62,13 @@ class ArrayExport extends DefaultValueBinder implements FromArray, ShouldAutoSiz
     {
         if ($value !== null && ($this->formats[$cell->getColumn()] ?? null) === '@') {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        // Nama barang/orang yang diawali "=" tidak boleh dijalankan Excel sebagai rumus.
+        if (is_string($value) && str_starts_with($value, '=') && ! in_array($cell->getColumn(), $this->formulas, true)) {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
 
             return true;
         }

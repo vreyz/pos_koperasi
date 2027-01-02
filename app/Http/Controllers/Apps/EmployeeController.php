@@ -5,14 +5,12 @@ namespace App\Http\Controllers\Apps;
 use App\Exports\ArrayExport;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
-use App\Models\CustomerAlias;
 use App\Models\MemberContribution;
 use App\Services\Cooperative\EmployeeImportService;
 use App\Services\Cooperative\ImportFileStore;
-use App\Services\Cooperative\NameMatcher;
 use App\Services\Cooperative\Nip;
+use App\Services\Cooperative\PersonForm;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 use RuntimeException;
@@ -22,6 +20,7 @@ class EmployeeController extends Controller
     public function __construct(
         private readonly EmployeeImportService $importService,
         private readonly ImportFileStore $files,
+        private readonly PersonForm $personForm,
     ) {}
 
     public function index(Request $request)
@@ -36,8 +35,7 @@ class EmployeeController extends Controller
 
         return Inertia::render('Dashboard/Cooperative/Employees/Index', [
             'employees' => $employees,
-            'types' => Customer::EMPLOYEE_TYPES,
-            'statuses' => Customer::employees()->whereNotNull('employment_status')->distinct()->orderBy('employment_status')->pluck('employment_status'),
+            ...collect($this->personForm->props())->except('person')->all(),
             'summary' => [
                 'total' => Customer::employees()->count(),
                 'by_type' => Customer::employees()->selectRaw('employee_type, COUNT(*) as total')->groupBy('employee_type')->pluck('total', 'employee_type'),
@@ -48,18 +46,14 @@ class EmployeeController extends Controller
 
     public function store(Request $request)
     {
-        $data = $this->validated($request);
-        $customer = Customer::create(collect($data)->except('aliases')->all() + ['no_telp' => 0, 'address' => '']);
-        $this->syncAliases($customer, $data['aliases'] ?? '');
+        $this->personForm->save($request, null, true);
 
         return back()->with('success', 'Pegawai ditambahkan.');
     }
 
     public function update(Request $request, Customer $employee)
     {
-        $data = $this->validated($request, $employee);
-        $employee->update(collect($data)->except('aliases')->all());
-        $this->syncAliases($employee, $data['aliases'] ?? '');
+        $this->personForm->save($request, $employee, true);
 
         return back()->with('success', 'Data pegawai diperbarui.');
     }
@@ -74,24 +68,32 @@ class EmployeeController extends Controller
         return back()->with('success', 'Pegawai dihapus.');
     }
 
+    /** Impor dipakai menu Pegawai dan Pelanggan (rute customers.import*): berkas dan pemeriksaannya sama. */
+    private function forCustomers(Request $request): bool
+    {
+        return $request->routeIs('customers.*');
+    }
+
     public function import(Request $request)
     {
         set_time_limit(600); // file Excel besar (mis. rekap potongan 2020–2026)
+        $customers = $this->forCustomers($request);
+        $base = $customers ? 'customers' : 'employees';
         $token = $request->query('token');
         $preview = null;
-        $path = $this->files->path('employees', $token);
+        $path = $this->files->path($base, $token);
 
         if ($token && ! $path) {
-            return to_route('employees.import')->with('error', 'File pratinjau sudah kedaluwarsa. Upload ulang.');
+            return to_route("{$base}.import")->with('error', 'File pratinjau sudah kedaluwarsa. Upload ulang.');
         }
 
         if ($path) {
             try {
-                $rows = array_values($this->importService->classify($this->importService->parse($path)));
+                $rows = array_values($this->importService->classify($this->importService->parse($path, $customers), $customers));
             } catch (RuntimeException $e) {
-                $this->files->forget('employees', $token);
+                $this->files->forget($base, $token);
 
-                return to_route('employees.import')->with('error', $e->getMessage());
+                return to_route("{$base}.import")->with('error', $e->getMessage());
             }
             $counts = array_count_values(array_column($rows, 'status'));
             $preview = ['token' => $token, 'rows' => $rows, 'counts' => $counts];
@@ -100,15 +102,18 @@ class EmployeeController extends Controller
         return Inertia::render('Dashboard/Cooperative/Employees/Import', [
             'preview' => $preview,
             'fieldLabels' => EmployeeImportService::FIELD_LABELS,
+            'base' => $base,
+            'memberTypes' => Customer::MEMBER_TYPES,
         ]);
     }
 
     public function previewImport(Request $request)
     {
         $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
-        $token = $this->files->put($request->file('file'), 'employees');
+        $base = $this->forCustomers($request) ? 'customers' : 'employees';
+        $token = $this->files->put($request->file('file'), $base);
 
-        return to_route('employees.import', ['token' => $token]);
+        return to_route("{$base}.import", ['token' => $token]);
     }
 
     public function commitImport(Request $request)
@@ -119,41 +124,44 @@ class EmployeeController extends Controller
             'actions' => ['array'],
             'actions.*' => ['string', 'regex:/^(create|update|skip|update:\d+)$/'],
         ]);
-        $path = $this->files->path('employees', $validated['token']);
+        $customers = $this->forCustomers($request);
+        $base = $customers ? 'customers' : 'employees';
+        $path = $this->files->path($base, $validated['token']);
         if (! $path) {
-            return to_route('employees.import')->with('error', 'File pratinjau sudah kedaluwarsa. Upload ulang.');
+            return to_route("{$base}.import")->with('error', 'File pratinjau sudah kedaluwarsa. Upload ulang.');
         }
 
-        $classified = $this->importService->classify($this->importService->parse($path));
+        $classified = $this->importService->classify($this->importService->parse($path, $customers), $customers);
         $summary = $this->importService->commit($classified, $validated['actions'] ?? []);
-        $this->files->forget('employees', $validated['token']);
+        $this->files->forget($base, $validated['token']);
 
-        return to_route('employees.index')->with('success', "Import pegawai selesai: {$summary['created']} baru, {$summary['updated']} diperbarui, {$summary['skipped']} dilewati.");
+        return to_route("{$base}.index")->with('success', 'Unggah '.($customers ? 'pelanggan' : 'pegawai')." selesai: {$summary['created']} baru, {$summary['updated']} diperbarui, {$summary['skipped']} dilewati.");
     }
 
-    public function template()
+    public function template(Request $request)
     {
-        return Excel::download(new ArrayExport(
-            ['NIP', 'Nama', 'Jenis', 'Pangkat', 'Gol', 'Jabatan', 'Unit', 'Status', 'Alias', 'Aktif Sejak', 'Aktif Sampai'],
-            [
-                ['199001012015031001', 'Contoh Pegawai PNS', 'PNS', 'Penata Muda', 'III.a', 'Pelaksana', 'BAGIAN UMUM', 'AKTIF', 'CONTOH; CONTOH P', '', ''],
-                ['', 'Contoh Pegawai Mutasi', 'PNS', '', '', '', 'BAGIAN UMUM', 'MUTASI', '', '', '31/03/2025'],
-                ['', 'Contoh Pegawai Kontrak', 'PPNPN', '', '', 'Pramubakti', 'BAGIAN UMUM', 'AKTIF', 'KONTRAK PPNPN', '', ''],
-            ],
-            ['A' => '@'],
-        ), 'template-pegawai.xlsx');
+        $customers = $this->forCustomers($request);
+
+        return Excel::download(new ArrayExport(EmployeeImportService::HEADINGS, [
+            ['', 'Contoh Pegawai PNS', '199001012015031001', 'Anggota Koperasi', '', '081200000001', 'PNS', 'AKTIF', 'BAGIAN UMUM', 'Pelaksana', 'Penata Muda', 'III.a', '', '', 'CONTOH; CONTOH P', 'Jl. Contoh 1', '', '', '', ''],
+            $customers
+                ? ['', 'Contoh Pembeli Umum', '', 'Non Member (Umum)', '', '081200000002', '', '', '', '', '', '', '', '', '', 'Jl. Contoh 2', '', '', '', '']
+                : ['', 'Contoh Pegawai Mutasi', '', 'Pegawai Non Anggota', '', '', 'PPNPN', 'MUTASI', 'BAGIAN UMUM', 'Pramubakti', '', '', '', '31/03/2025', '', '', '', '', '', ''],
+        ], EmployeeImportService::TEXT_COLUMNS), $customers ? 'template-pelanggan.xlsx' : 'template-pegawai.xlsx');
     }
 
-    public function export()
+    /** Unduhan mengikuti saringan halaman: Pelanggan lewat saringan di server, Pegawai lewat daftar id yang tampil. */
+    public function export(Request $request)
     {
-        $rows = Customer::employees()->with('aliases')->orderBy('name')->get()->map(fn (Customer $c) => [
-            $c->nip, $c->name, $c->employee_type, $c->rank, $c->grade, $c->position, $c->work_unit, $c->employment_status,
-            $c->aliases->pluck('alias')->implode('; '),
-            $c->active_from?->format('d/m/Y'),
-            $c->active_until?->format('d/m/Y'),
-        ])->all();
+        $customers = $this->forCustomers($request);
+        $ids = array_filter(array_map('intval', explode(',', (string) $request->query('ids'))));
+        $rows = Customer::query()
+            ->when($customers, fn ($q) => $q->listFilter($request->only(['search', 'tier', 'type'])), fn ($q) => $q->employees())
+            ->when($request->has('ids'), fn ($q) => $q->whereIn('id', $ids))
+            ->with('aliases')->orderBy('name')->get()
+            ->map(fn (Customer $c) => EmployeeImportService::exportRow($c))->all();
 
-        return Excel::download(new ArrayExport(['NIP', 'Nama', 'Jenis', 'Pangkat', 'Gol', 'Jabatan', 'Unit', 'Status', 'Alias', 'Aktif Sejak', 'Aktif Sampai'], $rows, ['A' => '@', 'J' => '@', 'K' => '@']), 'pegawai.xlsx');
+        return Excel::download(new ArrayExport(EmployeeImportService::HEADINGS, $rows, EmployeeImportService::TEXT_COLUMNS), ($customers ? 'pelanggan-' : 'pegawai-').now()->format('Ymd').'.xlsx');
     }
 
     /** Daftar anggota koperasi (otomatis dari pembayar simpanan pokok/wajib/sukarela). */
@@ -170,41 +178,5 @@ class EmployeeController extends Controller
             $rows,
             ['A' => '@', 'B' => '@'],
         ), 'anggota-koperasi.xlsx');
-    }
-
-    private function validated(Request $request, ?Customer $employee = null): array
-    {
-        $request->merge(['nip' => Nip::normalize($request->input('nip')) ?: null]);
-
-        $data = $request->validate([
-            'nip' => ['nullable', 'string', 'max:30', Rule::unique('customers', 'nip')->ignore($employee?->id)],
-            'name' => ['required', 'string', 'max:255'],
-            'employee_type' => ['required', Rule::in(Customer::EMPLOYEE_TYPES)],
-            'rank' => ['nullable', 'string', 'max:255'],
-            'grade' => ['nullable', 'string', 'max:20'],
-            'position' => ['nullable', 'string', 'max:255'],
-            'work_unit' => ['nullable', 'string', 'max:255'],
-            'employment_status' => ['nullable', 'string', 'max:30'],
-            'active_from' => ['nullable', 'date'],
-            'active_until' => ['nullable', 'date', 'after_or_equal:active_from'],
-            'aliases' => ['nullable', 'string', 'max:2000'],
-        ]);
-        $data['employment_status'] = isset($data['employment_status']) ? strtoupper(trim($data['employment_status'])) : 'AKTIF';
-
-        return $data;
-    }
-
-    private function syncAliases(Customer $customer, string $aliases): void
-    {
-        $keys = collect(preg_split('/[,;\n]/', $aliases))
-            ->map(fn ($a) => NameMatcher::normalize($a))
-            ->filter()
-            ->reject(fn ($a) => $a === NameMatcher::normalize($customer->name))
-            ->unique();
-
-        $customer->aliases()->whereNotIn('alias', $keys)->delete();
-        foreach ($keys as $key) {
-            CustomerAlias::updateOrCreate(['alias' => $key], ['customer_id' => $customer->id]);
-        }
     }
 }

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Invoice kantin mingguan: penjualan dikurangi fee koperasi dan potongan, dibayar ke penjaga kantin. */
 class KantinInvoice extends Model
 {
-    protected $fillable = ['number', 'year', 'seq', 'date', 'period_from', 'period_to', 'sales', 'fee_percent', 'deductions', 'total', 'payee_name', 'payee_bank', 'payee_account', 'signer', 'status', 'paid_at', 'cash_account', 'created_by'];
+    protected $fillable = ['number', 'year', 'seq', 'date', 'period_from', 'period_to', 'sales', 'fee_percent', 'deductions', 'total', 'payee_name', 'payee_bank', 'payee_account', 'signer', 'status', 'paid_at', 'cash_account', 'cash_movement_id', 'created_by'];
 
     protected function casts(): array
     {

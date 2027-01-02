@@ -179,10 +179,6 @@ class FeatureCoverageSeeder extends Seeder
             'loyalty_enable_redeem' => ['value' => '1', 'description' => 'Aktifkan penukaran poin loyalitas'],
             'loyalty_earn_rate_amount' => ['value' => '10000', 'description' => 'Nominal belanja untuk 1 poin'],
             'loyalty_redeem_point_value' => ['value' => '100', 'description' => 'Nilai rupiah per 1 poin saat ditukar'],
-            'loyalty_tier_regular_threshold' => ['value' => '0', 'description' => 'Ambang total belanja tier Regular'],
-            'loyalty_tier_silver_threshold' => ['value' => '500000', 'description' => 'Ambang total belanja tier Silver'],
-            'loyalty_tier_gold_threshold' => ['value' => '1500000', 'description' => 'Ambang total belanja tier Gold'],
-            'loyalty_tier_platinum_threshold' => ['value' => '3000000', 'description' => 'Ambang total belanja tier Platinum'],
         ];
 
         foreach ($settings as $key => $payload) {

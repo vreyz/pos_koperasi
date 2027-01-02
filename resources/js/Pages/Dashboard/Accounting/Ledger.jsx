@@ -4,7 +4,7 @@ import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconBooks } from "@tabler/icons-react";
 import { PageHeader, Panel, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
 import { SearchSelect, employeeOptions } from "@/Components/Cooperative/inputs";
-import { AccountingTabs, AccountSelect, PeriodFilter, idr, fmtDate } from "@/Components/Accounting/shared";
+import { AccountSelect, PeriodFilter, idr, fmtDate } from "@/Components/Accounting/shared";
 
 /** Saldo ditampilkan sesuai saldo normal akun (positif = normal). */
 const normal = (v, nb) => (nb === "K" ? -v : v);
@@ -19,7 +19,6 @@ export default function Ledger({ accounts, employees, filters, ledger }) {
         <>
             <Head title="Buku Besar" />
             <PageHeader icon={IconBooks} title="Buku Besar" subtitle="Mutasi satu akun dengan saldo berjalan. Bisa dipersempit per pegawai." />
-            <AccountingTabs />
             <div className="mb-2 grid gap-2 sm:grid-cols-2 lg:max-w-4xl">
                 <AccountSelect accounts={accounts} value={filters.account} onChange={(v) => v && go({ account: v, customer: undefined })} />
                 <SearchSelect options={people} value={filters.customer || ""} onChange={(v) => go({ customer: v || undefined })} placeholder="Semua pegawai" clearable />

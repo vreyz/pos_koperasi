@@ -75,7 +75,7 @@ class PaginationTest extends TestCase
         $this->makeProduct('Minyak Goreng', 99);
 
         $response = $this->actingAs($this->adminUser())
-            ->get('/dashboard/products?search=Segar&page=2');
+            ->get('/dashboard/products?search=Segar&page=2&per_page=10');
 
         $response->assertOk();
         $response->assertInertia(function ($page) {
@@ -90,6 +90,13 @@ class PaginationTest extends TestCase
             $this->assertNotNull($page2Link, 'Link halaman 2 tidak ditemukan');
             $this->assertStringContainsString('search=Segar', $page2Link['url']);
         });
+    }
+
+    public function test_products_default_to_50_per_page(): void
+    {
+        $this->actingAs($this->adminUser())
+            ->get('/dashboard/products')
+            ->assertInertia(fn ($page) => $page->where('products.per_page', 50));
     }
 
     public function test_per_page_query_is_honored(): void
@@ -108,7 +115,7 @@ class PaginationTest extends TestCase
         );
     }
 
-    public function test_per_page_is_clamped_to_max_100(): void
+    public function test_per_page_is_clamped_to_max_500(): void
     {
         $this->makeProduct('Produk A', 1);
 
@@ -117,7 +124,7 @@ class PaginationTest extends TestCase
 
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page
-            ->where('products.per_page', 100)
+            ->where('products.per_page', 500)
         );
     }
 }

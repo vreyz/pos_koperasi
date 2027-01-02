@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
 import { IconEye, IconFileSearch } from "@tabler/icons-react";
@@ -150,12 +151,12 @@ export default function Index({
                 <Table>
                     <Table.Thead>
                         <tr>
-                            <Table.Th>Waktu</Table.Th>
-                            <Table.Th>Aktor</Table.Th>
-                            <Table.Th>Modul</Table.Th>
-                            <Table.Th>Event</Table.Th>
-                            <Table.Th>Target</Table.Th>
-                            <Table.Th>Deskripsi</Table.Th>
+                            <Table.Th><SortLink by="created_at">Waktu</SortLink></Table.Th>
+                            <Table.Th><SortLink by="user.name">Aktor</SortLink></Table.Th>
+                            <Table.Th><SortLink by="module">Modul</SortLink></Table.Th>
+                            <Table.Th><SortLink by="event">Event</SortLink></Table.Th>
+                            <Table.Th><SortLink by="target_label">Target</SortLink></Table.Th>
+                            <Table.Th><SortLink by="description">Deskripsi</SortLink></Table.Th>
                             <Table.Th className="w-20 text-center">Aksi</Table.Th>
                         </tr>
                     </Table.Thead>
@@ -206,7 +207,7 @@ export default function Index({
                 </Table>
             </Table.Card>
 
-            {auditLogs.last_page > 1 && <Pagination links={auditLogs.links} />}
+            <Pagination links={auditLogs.links} />
         </>
     );
 }

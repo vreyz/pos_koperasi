@@ -49,7 +49,7 @@ class PayableController extends Controller
             $q->whereDate('due_date', '<=', $date);
         });
 
-        $payables = $query->paginate($this->perPage())->withQueryString();
+        $payables = $query->tap(fn ($q) => $this->sorted($q, ['document_number', 'supplier.name', 'total', 'remaining' => DB::raw('total - paid'), 'due_date', 'status']))->paginate($this->perPage())->withQueryString();
         $payables->getCollection()->transform(function ($item) {
             if ($item->status !== 'paid' && $item->due_date && now()->gt($item->due_date)) {
                 $item->status = 'overdue';

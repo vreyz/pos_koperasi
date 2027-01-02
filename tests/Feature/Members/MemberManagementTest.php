@@ -4,7 +4,6 @@ namespace Tests\Feature\Members;
 
 use App\Models\Customer;
 use App\Models\User;
-use App\Services\LoyaltyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -43,7 +42,7 @@ class MemberManagementTest extends TestCase
             'address' => 'Jl. Aktif',
             'is_loyalty_member' => true,
             'member_code' => 'MEM-1001',
-            'loyalty_tier' => LoyaltyService::TIER_GOLD,
+            'loyalty_tier' => Customer::MEMBER_ANGGOTA,
             'loyalty_points' => 25,
             'loyalty_total_spent' => 150000,
             'loyalty_transaction_count' => 3,
@@ -56,7 +55,7 @@ class MemberManagementTest extends TestCase
             'address' => 'Jl. Nonaktif',
             'is_loyalty_member' => false,
             'member_code' => 'MEM-1002',
-            'loyalty_tier' => LoyaltyService::TIER_SILVER,
+            'loyalty_tier' => Customer::MEMBER_UMUM,
             'loyalty_points' => 10,
             'loyalty_member_since' => now()->subMonths(2),
         ]);
@@ -82,7 +81,7 @@ class MemberManagementTest extends TestCase
             'no_telp' => '62812001',
             'address' => 'Jl. Member Baru',
             'is_loyalty_member' => true,
-            'loyalty_tier' => LoyaltyService::TIER_SILVER,
+            'loyalty_tier' => Customer::MEMBER_ANGGOTA,
             'province_id' => '11',
             'regency_id' => '11.01',
             'district_id' => '11.01.01',
@@ -94,7 +93,7 @@ class MemberManagementTest extends TestCase
         $response->assertRedirect(route('members.index'));
         $this->assertNotNull($customer);
         $this->assertTrue($customer->is_loyalty_member);
-        $this->assertSame(LoyaltyService::TIER_SILVER, $customer->loyalty_tier);
+        $this->assertSame(Customer::MEMBER_ANGGOTA, $customer->loyalty_tier);
         $this->assertNotNull($customer->member_code);
         $this->assertSame('11', $customer->province_id);
     }
@@ -108,18 +107,18 @@ class MemberManagementTest extends TestCase
             'no_telp' => '62813001',
             'address' => 'Jl. POS Member',
             'is_loyalty_member' => true,
-            'loyalty_tier' => LoyaltyService::TIER_GOLD,
+            'loyalty_tier' => Customer::MEMBER_ANGGOTA,
         ]);
 
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('customer.is_loyalty_member', true)
-            ->assertJsonPath('customer.loyalty_tier', LoyaltyService::TIER_GOLD);
+            ->assertJsonPath('customer.loyalty_tier', Customer::MEMBER_ANGGOTA);
 
         $this->assertDatabaseHas('customers', [
             'name' => 'POS Member',
             'is_loyalty_member' => true,
-            'loyalty_tier' => LoyaltyService::TIER_GOLD,
+            'loyalty_tier' => Customer::MEMBER_ANGGOTA,
         ]);
     }
 
@@ -144,7 +143,7 @@ class MemberManagementTest extends TestCase
 
         $upgradeResponse = $this->actingAs($user)->postJson(
             route('customers.upgrade-member', $customer),
-            ['loyalty_tier' => LoyaltyService::TIER_PLATINUM]
+            ['loyalty_tier' => Customer::MEMBER_ANGGOTA]
         );
 
         $customer->refresh();
@@ -153,7 +152,7 @@ class MemberManagementTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('customer.is_loyalty_member', true);
         $this->assertNotNull($customer->member_code);
-        $this->assertSame(LoyaltyService::TIER_PLATINUM, $customer->loyalty_tier);
+        $this->assertSame(Customer::MEMBER_ANGGOTA, $customer->loyalty_tier);
 
         $memberCode = $customer->member_code;
         $memberSince = $customer->loyalty_member_since;
@@ -162,8 +161,7 @@ class MemberManagementTest extends TestCase
             'name' => $customer->name,
             'no_telp' => (string) $customer->no_telp,
             'address' => $customer->address,
-            'is_loyalty_member' => false,
-            'loyalty_tier' => $customer->loyalty_tier,
+            'loyalty_tier' => Customer::MEMBER_UMUM,
             'province_id' => $customer->province_id,
             'regency_id' => $customer->regency_id,
             'district_id' => $customer->district_id,
@@ -175,6 +173,42 @@ class MemberManagementTest extends TestCase
         $this->assertFalse($customer->is_loyalty_member);
         $this->assertSame($memberCode, $customer->member_code);
         $this->assertTrue($customer->loyalty_member_since?->equalTo($memberSince));
+    }
+
+    public function test_member_type_follows_employee_data_and_membership(): void
+    {
+        $umum = Customer::create(['name' => 'Pembeli', 'no_telp' => '1', 'address' => '-']);
+        $pegawai = Customer::create(['name' => 'Pegawai', 'no_telp' => '2', 'address' => '-', 'employee_type' => 'PNS']);
+        $anggota = Customer::create(['name' => 'Anggota', 'no_telp' => '3', 'address' => '-', 'employee_type' => 'PNS', 'is_loyalty_member' => true]);
+
+        $this->assertSame(['umum', 'pegawai', 'anggota'], [$umum->loyalty_tier, $pegawai->loyalty_tier, $anggota->loyalty_tier]);
+
+        $pegawai->update(['is_loyalty_member' => true]);
+        $this->assertSame('anggota', $pegawai->loyalty_tier);
+        $anggota->update(['loyalty_tier' => 'pegawai']);
+        $this->assertFalse($anggota->fresh()->is_loyalty_member);
+        $umum->update(['employee_type' => 'PPNPN']);
+        $this->assertSame('pegawai', $umum->fresh()->loyalty_tier);
+    }
+
+    public function test_member_index_lists_non_member_employees_when_filtered(): void
+    {
+        $user = $this->createUserWithPermissions(['customers-access']);
+        $pegawai = Customer::create(['name' => 'Pegawai', 'no_telp' => '2', 'address' => '-', 'employee_type' => 'PNS']);
+        Customer::create(['name' => 'Anggota', 'no_telp' => '3', 'address' => '-', 'is_loyalty_member' => true]);
+
+        $this->actingAs($user)
+            ->get(route('members.index', ['tier' => 'pegawai']))
+            ->assertInertia(fn (Assert $page) => $page->count('members.data', 1)->where('members.data.0.id', $pegawai->id));
+    }
+
+    public function test_old_tier_names_are_rejected(): void
+    {
+        $user = $this->createUserWithPermissions(['customers-create']);
+
+        $this->actingAs($user)->postJson(route('customers.storeAjax'), [
+            'name' => 'X', 'no_telp' => '9', 'address' => '-', 'loyalty_tier' => 'gold',
+        ])->assertJsonValidationErrors('loyalty_tier');
     }
 
     private function createUserWithPermissions(array $permissions): User

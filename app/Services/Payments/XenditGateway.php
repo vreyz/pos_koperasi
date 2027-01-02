@@ -35,7 +35,7 @@ class XenditGateway
         $customer = $transaction->customer;
 
         $payload = [
-            'external_id' => $externalId ?? $transaction->invoice,
+            'external_id' => $externalId ?? PaymentGatewayManager::orderId($transaction),
             'amount' => $amount ?? (int) $transaction->grand_total,
             'description' => 'Pembayaran transaksi #'.$transaction->invoice,
             'customer' => [

@@ -1,6 +1,7 @@
 import React from "react";
 import { Head, useForm } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
+import { memberTypeLabel } from "@/Utils/memberType";
 import {
     IconArrowLeft,
     IconCreditCard,
@@ -106,9 +107,7 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
                                     {customers.map((customer) => (
                                         <option key={customer.id} value={customer.id}>
                                             {customer.name} | {customer.no_telp || "-"} |{" "}
-                                            {customer.is_loyalty_member
-                                                ? `${customer.loyalty_tier} / ${customer.loyalty_points} poin`
-                                                : "non-member"}
+                                            {memberTypeLabel(customer.loyalty_tier)} / {customer.loyalty_points || 0} poin
                                         </option>
                                     ))}
                                 </select>

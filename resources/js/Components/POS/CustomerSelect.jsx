@@ -9,7 +9,7 @@ import AddCustomerModal from "./AddCustomerModal";
 const LIMIT = 30;
 
 /** Pelanggan satu baris. Kosong berarti "Umum"; hanya potong gaji dan nota yang wajib memilih nama. */
-export default function CustomerSelect({ customers = [], selected, onSelect, open, onOpenChange, error, required, tierOptions = [] }) {
+export default function CustomerSelect({ customers = [], selected, onSelect, open, onOpenChange, error, required }) {
     const [search, setSearch] = useState("");
     const [active, setActive] = useState(0);
     const [showAddModal, setShowAddModal] = useState(false);
@@ -56,13 +56,13 @@ export default function CustomerSelect({ customers = [], selected, onSelect, ope
 
     const upgrade = async () => {
         try {
-            const { data } = await axios.post(route("customers.upgrade-member", selected.id), { loyalty_tier: tierOptions[0]?.value || "regular" });
+            const { data } = await axios.post(route("customers.upgrade-member", selected.id), { loyalty_tier: "anggota" });
             if (data.success) {
                 onSelect(data.customer);
                 router.reload({ only: ["customers"] });
             }
         } catch {
-            toast.error("Gagal menjadikan member");
+            toast.error("Gagal menjadikan anggota koperasi");
         }
     };
 
@@ -84,7 +84,7 @@ export default function CustomerSelect({ customers = [], selected, onSelect, ope
                 </button>
                 {selected && <button type="button" title="Kembali ke Umum" aria-label="Kembali ke Umum" onClick={() => onSelect(null)} className={icon}><IconX size={16} /></button>}
                 {selected && <CustomerHistoryButton customerId={selected.id} customerName={selected.name} className={icon} />}
-                {selected && !selected.is_loyalty_member && <button type="button" title="Jadikan member" aria-label="Jadikan member" onClick={upgrade} className={icon}><IconCrown size={16} /></button>}
+                {selected && !selected.is_loyalty_member && <button type="button" title="Jadikan Anggota Koperasi" aria-label="Jadikan Anggota Koperasi" onClick={upgrade} className={icon}><IconCrown size={16} /></button>}
                 {!selected && <button type="button" title="Tambah pelanggan baru" aria-label="Tambah pelanggan baru" onClick={() => setShowAddModal(true)} className={icon}><IconUserPlus size={16} /></button>}
             </div>
             {error && <p className="mt-1 text-xs text-danger-600">{error}</p>}
@@ -133,7 +133,6 @@ export default function CustomerSelect({ customers = [], selected, onSelect, ope
                     router.reload({ only: ["customers"] });
                     onSelect(customer);
                 }}
-                tierOptions={tierOptions}
             />
         </div>
     );

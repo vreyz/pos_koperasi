@@ -42,7 +42,8 @@ class ProfitReportController extends Controller
         )->orderByDesc('created_at');
 
         $transactions = (clone $baseQuery)
-            ->paginate(10)
+            ->tap(fn ($q) => $this->sorted($q, ['invoice', 'created_at', 'cashier.name', 'customer.name', 'total_items', 'grand_total', 'total_profit']))
+            ->paginate($this->perPage(10))
             ->withQueryString();
 
         $transactionIds = (clone $baseQuery)->pluck('id');

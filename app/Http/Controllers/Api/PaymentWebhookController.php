@@ -278,6 +278,7 @@ class PaymentWebhookController extends Controller
 
     private function baseInvoice(string $providerId): string
     {
+        $providerId = str_replace('~', '/', $providerId);
         foreach (TransactionTenderService::GATEWAY_METHODS as $method) {
             $suffix = '-'.$method;
             if (str_ends_with($providerId, $suffix)) {

@@ -5,17 +5,7 @@
 
 /* === Color Palette === */
 :root {
-  /* Primary - Biru tua Koperasi */
-  --color-primary-50: 238 243 250;
-  --color-primary-100: 216 227 243;
-  --color-primary-200: 179 200 231;
-  --color-primary-300: 132 165 214;
-  --color-primary-400: 90 132 194;
-  --color-primary-500: 47 99 168;
-  --color-primary-600: 36 79 141;
-  --color-primary-700: 28 63 115;
-  --color-primary-800: 21 48 90;
-  --color-primary-900: 15 36 68;
+  /* Primary: lihat menu-colors.css */
 
   /* Accent - Emas Koperasi */
   --color-accent-50: 253 248 235;

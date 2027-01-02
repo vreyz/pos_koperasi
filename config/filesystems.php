@@ -36,6 +36,20 @@ return [
             'throw' => false,
         ],
 
+        // Dokumen pendukung pembiayaan (KTP, KK, ...). Arahkan ke folder di luar OneDrive supaya tidak ikut tersalin ke cloud.
+        'financing' => [
+            'driver' => 'local',
+            'root' => env('FINANCING_DOCUMENTS_PATH', storage_path('app/financing-documents')),
+            'throw' => false,
+        ],
+
+        // Salinan otomatis dokumen di atas, disusun per nomor pembiayaan.
+        'financing_backup' => [
+            'driver' => 'local',
+            'root' => env('FINANCING_BACKUP_PATH', storage_path('app/financing-backup')),
+            'throw' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

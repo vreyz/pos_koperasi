@@ -7,6 +7,7 @@ use App\Http\Resources\CustomerResource;
 use App\Http\Traits\ApiResponder;
 use App\Models\Customer;
 use App\Services\LoyaltyService;
+use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -44,6 +45,7 @@ class CustomerController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        $request->merge(['no_telp' => Phone::normalize($request->input('no_telp'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'no_telp' => ['required', 'string', 'max:30', Rule::unique('customers', 'no_telp')],
@@ -60,17 +62,12 @@ class CustomerController extends Controller
             'name' => $validated['name'],
             'no_telp' => $validated['no_telp'],
             'address' => $validated['address'] ?? '',
-            'is_loyalty_member' => $validated['is_loyalty_member'] ?? false,
-            'loyalty_tier' => $validated['loyalty_tier'] ?? 'regular',
+            ...$this->loyaltyService->membershipPayload($validated),
             'province_name' => $validated['province_name'] ?? null,
             'regency_name' => $validated['regency_name'] ?? null,
             'district_name' => $validated['district_name'] ?? null,
             'village_name' => $validated['village_name'] ?? null,
         ]);
-
-        if ($customer->is_loyalty_member) {
-            $this->loyaltyService->ensureMembership($customer);
-        }
 
         return $this->created(new CustomerResource($customer), 'Pelanggan berhasil dibuat');
     }
@@ -88,6 +85,9 @@ class CustomerController extends Controller
      */
     public function update(Request $request, Customer $customer): JsonResponse
     {
+        if ($request->has('no_telp')) {
+            $request->merge(['no_telp' => Phone::normalize($request->input('no_telp'))]);
+        }
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'no_telp' => ['sometimes', 'string', 'max:30', Rule::unique('customers', 'no_telp')->ignore($customer->id)],
@@ -100,11 +100,14 @@ class CustomerController extends Controller
             'village_name' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $customer->update($validated);
-
-        if (! empty($validated['is_loyalty_member'])) {
-            $this->loyaltyService->ensureMembership($customer);
-        }
+        $membership = array_filter(
+            array_intersect_key($validated, array_flip(['loyalty_tier', 'is_loyalty_member'])),
+            fn ($value) => $value !== null
+        );
+        unset($validated['loyalty_tier'], $validated['is_loyalty_member']);
+        $customer->update($membership === []
+            ? $validated
+            : [...$validated, ...$this->loyaltyService->membershipPayload($membership, $customer)]);
 
         return $this->ok(new CustomerResource($customer->fresh()), 'Pelanggan berhasil diperbarui');
     }

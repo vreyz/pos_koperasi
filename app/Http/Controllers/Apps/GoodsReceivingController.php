@@ -32,10 +32,10 @@ class GoodsReceivingController extends Controller
             'receiver:id,name',
         ])->whereIn('warehouse_id', $warehouseIds)->orderByDesc('received_at');
 
-        $query->when($filters['search'], fn ($q, $s) => $q->where('document_number', 'like', "%{$s}%"))
+        $query->when($filters['search'], fn ($q, $s) => $q->where(fn ($w) => $w->where('document_number', 'like', "%{$s}%")->orWhere('supplier_invoice', 'like', "%{$s}%")))
             ->when($filters['purchase_order_id'], fn ($q, $id) => $q->where('purchase_order_id', $id));
 
-        $receivings = $query->paginate($this->perPage())->withQueryString();
+        $receivings = $query->tap(fn ($q) => $this->sorted($q, ['document_number', 'supplier_invoice', 'purchaseOrder.document_number', 'supplier.name', 'received_at', 'receiver.name']))->paginate($this->perPage())->withQueryString();
 
         return Inertia::render('Dashboard/GoodsReceivings/Index', [
             'receivings' => $receivings,
@@ -49,7 +49,7 @@ class GoodsReceivingController extends Controller
 
         $orders = PurchaseOrder::with([
             'supplier:id,name',
-            'items.product:id,title,sku',
+            'items.product:id,title,sku,sell_price,no_expiry',
         ])->whereIn('status', ['ordered', 'partial_received'])
             ->where(function ($query) use ($request) {
                 $ids = $this->outletAccessService->warehousesFor($request->user())->pluck('id');
@@ -71,11 +71,13 @@ class GoodsReceivingController extends Controller
     {
         $data = $request->validate([
             'purchase_order_id' => ['required', 'exists:purchase_orders,id'],
+            'supplier_invoice' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.purchase_order_item_id' => ['required', 'exists:purchase_order_items,id'],
             'items.*.qty_received' => ['required', 'integer', 'min:1'],
             'items.*.notes' => ['nullable', 'string', 'max:500'],
+            'items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.batch_number' => ['nullable', 'string', 'max:100'],
             'items.*.expired_at' => ['nullable', 'date'],
         ]);
@@ -91,19 +93,14 @@ class GoodsReceivingController extends Controller
             return back()->with('error', 'Hanya PO berstatus ordered/partial yang dapat diterima.');
         }
 
-        $seen = [];
-        foreach ($data['items'] as $item) {
-            if (in_array($item['purchase_order_item_id'], $seen)) {
-                return back()->with('error', 'Item PO duplikat dalam satu penerimaan.');
-            }
-            $seen[] = $item['purchase_order_item_id'];
-
-            $poItem = $order->items->firstWhere('id', $item['purchase_order_item_id']);
+        // Satu barang boleh beberapa baris (lot) bila tanggal kedaluwarsanya berbeda; yang dibatasi jumlahnya.
+        foreach (collect($data['items'])->groupBy('purchase_order_item_id') as $id => $lots) {
+            $poItem = $order->items->firstWhere('id', $id);
             if (! $poItem) {
                 return back()->with('error', 'Item tidak ditemukan di PO.');
             }
             $outstanding = $poItem->qty_ordered - $poItem->qty_received;
-            if ($item['qty_received'] > $outstanding) {
+            if ($lots->sum('qty_received') > $outstanding) {
                 return back()->with('error', "Qty diterima melebihi sisa item {$poItem->product_id}.");
             }
         }
@@ -113,6 +110,7 @@ class GoodsReceivingController extends Controller
             items: $data['items'],
             notes: $data['notes'] ?? null,
             userId: $request->user()->id,
+            supplierInvoice: $data['supplier_invoice'] ?? null,
         );
 
         return redirect()

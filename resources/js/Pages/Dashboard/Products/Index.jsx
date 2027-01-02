@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, SortSelect } from "@/Components/Dashboard/Sort";
 import { Head, usePage, Link } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import {
@@ -17,7 +18,7 @@ import {
     IconUpload,
     IconDownload,
 } from "@tabler/icons-react";
-import Search from "@/Components/Dashboard/Search";
+import { btn, inputBase, useFlashToasts } from "@/Components/Cooperative/ui";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
 import { getProductImageUrl } from "@/Utils/imageUrl";
@@ -201,12 +202,20 @@ function ProductCard({
     );
 }
 
-export default function Index({ products }) {
+const clean = (values) => Object.fromEntries(Object.entries(values).filter(([, v]) => v));
+
+export default function Index({ products, filters: rawFilters, categories = [] }) {
+    useFlashToasts();
+    const filters = Array.isArray(rawFilters) ? {} : rawFilters || {};
+    const [search, setSearch] = useState(filters.search || "");
+    const apply = (patch) => router.get(route("products.index"), clean({ ...filters, search, ...patch }), { preserveState: true, preserveScroll: true });
     const { can } = useAuthorization();
     const [viewMode, setViewMode] = useState("grid"); // 'grid' | 'list'
     const [showBarcodeModal, setShowBarcodeModal] = useState(false);
     const [singleProductBarcode, setSingleProductBarcode] = useState(null);
     const [selectedProducts, setSelectedProducts] = useState([]);
+    // Centang hanya berlaku untuk baris yang sedang tampil.
+    useEffect(() => setSelectedProducts([]), [products.data]);
     const canCreateProducts = can("products-create");
     const canEditProducts = can("products-edit");
     const canDeleteProducts = can("products-delete");
@@ -277,34 +286,13 @@ export default function Index({ products }) {
                             <IconBarcode size={18} />
                             Cetak All Barcode
                         </button>
-                        {canCreateProducts && (
-                            <>
-                                <a
-                                    href={route("export.products")}
-                                    className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
-                                >
-                                    <IconDownload size={18} />
-                                    Export
-                                </a>
-                                <button
-                                    type="button"
-                                    onClick={() => document.getElementById("import-products-input")?.click()}
-                                    className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
-                                >
-                                    <IconUpload size={18} />
-                                    Import
-                                </button>
-                                <input
-                                    id="import-products-input"
-                                    type="file"
-                                    accept=".xlsx,.xls,.csv"
-                                    className="hidden"
-                                    onChange={function(e) {
-                                        const file = e.target.files && e.target.files[0];
-                                        if (file) router.post(route("import.products"), { file });
-                                    }}
-                                />
-                            </>
+                        {can("products-export") && (
+                            <a href={route("export.products", clean(filters))} className={btn.secondary + " justify-center"} title="Sesuai saringan. Bisa diubah di Excel lalu diunggah lagi.">
+                                <IconDownload size={18} /> Unduh Excel
+                            </a>
+                        )}
+                        {can("products-import") && (
+                            <Link href={route("products.import")} className={btn.secondary + " justify-center"}><IconUpload size={18} /> Unggah Excel</Link>
                         )}
                         {canCreateProducts && (
                             <Button
@@ -332,12 +320,14 @@ export default function Index({ products }) {
                 className="mb-4 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3"
             >
                 <div className="flex items-center gap-3">
-                    <div className="w-full sm:w-80">
-                        <Search
-                            url={route("products.index")}
-                            placeholder="Cari produk..."
-                        />
-                    </div>
+                    <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); apply({ search }); }}>
+                        <input className={inputBase + " w-full sm:w-64"} placeholder="Cari nama, barcode, SKU…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                        <select className={inputBase} value={filters.category_id || ""} onChange={(e) => apply({ category_id: e.target.value })}>
+                            <option value="">Semua kategori</option>
+                            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                        <button type="submit" className={btn.secondary}>Cari</button>
+                    </form>
                     {/* Select All Checkbox */}
                     <label className="flex items-center gap-2 cursor-pointer">
                         <input
@@ -366,6 +356,7 @@ export default function Index({ products }) {
                             Cetak Terpilih ({selectedProducts.length})
                         </button>
                     )}
+                    {viewMode === "grid" && <SortSelect options={[["title", "Nama"], ["category.name", "Kategori"], ["buy_price", "Harga beli"], ["sell_price", "Harga jual"], ["stock", "Stok"], ["created_at", "Tanggal dibuat"]]} />}
                     <button
                         onClick={() => setViewMode("grid")}
                         className={`p-2.5 rounded-lg transition-colors ${
@@ -418,11 +409,11 @@ export default function Index({ products }) {
                             <Table.Thead>
                                 <tr>
                                     <Table.Th className="w-10">No</Table.Th>
-                                    <Table.Th>Produk</Table.Th>
-                                    <Table.Th>Kategori</Table.Th>
-                                    <Table.Th>Harga Beli</Table.Th>
-                                    <Table.Th>Harga Jual</Table.Th>
-                                    <Table.Th>Stok</Table.Th>
+                                    <Table.Th><SortLink by="title">Produk</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="category.name">Kategori</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="buy_price">Harga Beli</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="sell_price">Harga Jual</SortLink></Table.Th>
+                                    <Table.Th><SortLink by="stock">Stok</SortLink></Table.Th>
                                     <Table.Th></Table.Th>
                                 </tr>
                             </Table.Thead>
@@ -576,7 +567,7 @@ export default function Index({ products }) {
             )}
             </div>
 
-            {products.last_page !== 1 && <Pagination links={products.links} />}
+            <Pagination links={products.links} />
 
             {/* Barcode Print Modal */}
             <BarcodePrintModal

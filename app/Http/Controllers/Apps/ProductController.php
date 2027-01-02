@@ -31,15 +31,16 @@ class ProductController extends Controller
      */
     public function index(Request $request)
     {
-        $products = Product::when($request->search, function ($products, $search) {
-            $products = $products->where('title', 'like', '%'.$search.'%');
-        })->with('category')->withMin(['batches as nearest_expiry' => fn ($q) => $q->where('stock', '>', 0)], 'expired_at')->latest()->paginate($this->perPage())->withQueryString();
+        $filters = $request->only(['search', 'category_id']);
+        $products = Product::listFilter($filters)->with('category')->withMin(['batches as nearest_expiry' => fn ($q) => $q->where('stock', '>', 0)], 'expired_at')->latest()->tap(fn ($q) => $this->sorted($q, ['title', 'category.name', 'buy_price', 'sell_price', 'stock', 'created_at']))->paginate($this->perPage(50))->withQueryString();
 
         $warehouses = $this->outletAccessService->warehousesFor($request->user());
 
         return Inertia::render('Dashboard/Products/Index', [
             'products' => $products,
             'warehouses' => $warehouses,
+            'filters' => $filters,
+            'categories' => Category::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -62,6 +63,7 @@ class ProductController extends Controller
         return Inertia::render('Dashboard/Products/Create', [
             'categories' => $categories,
             'products' => $products,
+            'nextSku' => Product::nextSku(),
             'units' => Unit::orderBy('code')->get(['id', 'code', 'symbol']),
         ]);
     }
@@ -76,6 +78,9 @@ class ProductController extends Controller
         /**
          * validate
          */
+        // Tanpa barcode = nomor 4 angka berikutnya; SKU kosong = sama dengan barcode.
+        $barcode = trim((string) $request->input('barcode')) ?: (trim((string) $request->input('sku')) ?: Product::nextSku());
+        $request->merge(['barcode' => $barcode, 'sku' => trim((string) $request->input('sku')) ?: $barcode]);
         $request->validate([
             'image' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
             'barcode' => 'required|unique:products,barcode',

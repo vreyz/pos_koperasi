@@ -1,5 +1,7 @@
+import { memberTypeLabel } from "@/Utils/memberType";
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, Link, useForm } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
@@ -11,6 +13,7 @@ const formatDateTime = (value) =>
         : "-";
 
 export default function Show({ segment, customers = [] }) {
+    const sort = useRowSort();
     const { data, setData, post, processing } = useForm({
         customer_id: "",
     });
@@ -66,15 +69,15 @@ export default function Show({ segment, customers = [] }) {
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Customer</Table.Th>
-                                <Table.Th>Source</Table.Th>
-                                <Table.Th>Matched</Table.Th>
+                                <Table.Th><SortLink by="customer.name" on={sort} table="members">Customer</SortLink></Table.Th>
+                                <Table.Th><SortLink by="source" on={sort} table="members">Source</SortLink></Table.Th>
+                                <Table.Th><SortLink by="matched_at" on={sort} table="members">Matched</SortLink></Table.Th>
                                 <Table.Th className="w-28 text-center">Aksi</Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {segment.memberships.length > 0 ? (
-                                segment.memberships.map((membership) => (
+                                sort.rows("members", segment.memberships).map((membership) => (
                                     <tr key={membership.id}>
                                         <Table.Td>
                                             <Link href={route("customers.show", membership.customer?.id)} className="font-semibold text-slate-800 hover:text-primary-600 dark:text-slate-100">
@@ -124,7 +127,7 @@ export default function Show({ segment, customers = [] }) {
                                     <option value="">Pilih customer</option>
                                     {customers.map((customer) => (
                                         <option key={customer.id} value={customer.id}>
-                                            {customer.name} | {customer.no_telp || "-"} | {customer.is_loyalty_member ? customer.loyalty_tier : "non-member"}
+                                            {customer.name} | {customer.no_telp || "-"} | {memberTypeLabel(customer.loyalty_tier)}
                                         </option>
                                     ))}
                                 </select>

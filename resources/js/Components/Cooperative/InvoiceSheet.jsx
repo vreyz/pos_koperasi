@@ -2,7 +2,7 @@ import React from "react";
 import { Head } from "@inertiajs/react";
 
 /*
- * Lembar cetak A4 untuk invoice kantin & instruksi pembayaran konsinyasi (format koperasi):
+ * Lembar cetak A4 untuk invoice kantin, instruksi pembayaran konsinyasi & purchase order (format koperasi):
  * nama koperasi, judul di tengah, KEPADA/NO/TGL, tabel rincian, jumlah, rekening tujuan, tanda tangan, pembagian lembar.
  */
 const CSS = `
@@ -31,12 +31,13 @@ const CSS = `
 export const rp = (v) => "Rp " + Math.round(Number(v || 0)).toLocaleString("id-ID");
 export const longDate = (d) => (d ? new Date(String(d).slice(0, 10) + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" }) : "");
 
-export default function InvoiceSheet({ title, coop = {}, number, date, children, payee, signer, signerTitle, copies = [] }) {
+export default function InvoiceSheet({ title, coop = {}, number, date, children, payee, signer, signerTitle, copies = [], to = "BENDAHARA KOPERASI", toolbar }) {
     return (
         <div className="light-surface min-h-screen bg-gray-200 py-6 text-black print:bg-white print:py-0">
             <Head title={`${title} ${number}`} />
             <style>{CSS}</style>
             <div className="iv-toolbar mx-auto mb-4 flex max-w-[210mm] justify-end gap-2 print:hidden">
+                {toolbar}
                 <button onClick={() => window.close()} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">Tutup</button>
                 <button onClick={() => window.print()} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white">Cetak / simpan PDF</button>
             </div>
@@ -45,22 +46,22 @@ export default function InvoiceSheet({ title, coop = {}, number, date, children,
                 <p className="iv-title">{title}</p>
                 <table className="iv-fields">
                     <tbody>
-                        <tr><td className="l">KEPADA</td><td className="c">:</td><td>BENDAHARA KOPERASI</td></tr>
+                        <tr><td className="l">KEPADA</td><td className="c">:</td><td>{to}</td></tr>
                         <tr><td className="l">NO</td><td className="c">:</td><td>{number}</td></tr>
                         <tr><td className="l">TANGGAL</td><td className="c">:</td><td>{longDate(date).toUpperCase()}</td></tr>
                     </tbody>
                 </table>
                 {children}
                 <div className="iv-gap" />
-                <p>Pembayaran melalui transfer ke rekening :</p>
+                {payee && <><p>Pembayaran melalui transfer ke rekening :</p>
                 <table className="iv-fields">
                     <tbody>
                         <tr><td className="l">Nama</td><td className="c">:</td><td>{payee?.name || ""}</td></tr>
                         <tr><td className="l">Nama Bank</td><td className="c">:</td><td>{payee?.bank || ""}</td></tr>
-                        <tr><td className="l">No. Rekening</td><td className="c">:</td><td>{payee?.account || ""}</td></tr>
+                        <tr><td className="l">No. Rekening</td><td className="c">:</td><td>{payee.account || ""}</td></tr>
                     </tbody>
                 </table>
-                <div className="iv-gap" />
+                <div className="iv-gap" /></>}
                 <div className="iv-sign">
                     <p>{coop.city ? `${coop.city}, ` : ""}{longDate(date)}</p>
                     {signerTitle && <p>{signerTitle}</p>}

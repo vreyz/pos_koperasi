@@ -174,7 +174,7 @@ class PricingService
             // ponytail: composite sell_price is 0; unit price = stored cart price / qty
             $baseUnitPrice = $cart->product->is_composite
                 ? (int) round($cart->price / max(1, (int) $cart->qty))
-                : $this->basePriceFor($cart->product, $customer, $outlet);
+                : ($cart->custom_price ?? $this->basePriceFor($cart->product, $customer, $outlet));
 
             return [
                 'cart_id' => $cart->id,
@@ -225,8 +225,9 @@ class PricingService
                 continue;
             }
 
-            $cartProduct = $carts->firstWhere('id', $cartId)?->product;
-            if (! $cartProduct) {
+            $cart = $carts->firstWhere('id', $cartId);
+            $cartProduct = $cart?->product;
+            if (! $cartProduct || $cart->custom_price !== null) { // harga yang diketik kasir tidak dipotong promo
                 continue;
             }
 
@@ -595,7 +596,7 @@ class PricingService
 
     private function matchesMemberRule(PricingRule $rule, ?Customer $customer): bool
     {
-        if (! $customer || ! $customer->is_loyalty_member) {
+        if (! $customer) {
             return false;
         }
 
@@ -604,7 +605,7 @@ class PricingService
             ->values();
 
         if ($eligibleTiers->isEmpty()) {
-            return true;
+            return (bool) $customer->is_loyalty_member;
         }
 
         return $eligibleTiers->contains($customer->loyalty_tier);

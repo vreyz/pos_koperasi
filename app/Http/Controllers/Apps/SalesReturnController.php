@@ -14,6 +14,7 @@ use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Models\Warehouse;
 use App\Services\AuditLogService;
+use App\Services\BatchService;
 use App\Services\CashierShiftService;
 use App\Services\OutletAccessService;
 use App\Services\StockMutationService;
@@ -66,6 +67,7 @@ class SalesReturnController extends Controller
             ->when($filters['return_type'], fn (Builder $query, $returnType) => $query->where('return_type', $returnType))
             ->withCount('items')
             ->latest()
+            ->tap(fn ($q) => $this->sorted($q, ['code', 'transaction.invoice', 'created_at', 'customer.name', 'return_type', 'total_return_amount', 'status']))
             ->paginate($this->perPage())->withQueryString()
             ->withQueryString();
 
@@ -265,12 +267,15 @@ class SalesReturnController extends Controller
                 }
 
                 // Reverse margin proportionally: (unit sell - unit cost) x returned qty.
-                $buyPrice = (int) ($item->product?->buy_price ?? 0);
                 $unitSellPrice = (int) round((int) $detail->price / max(1, (int) $detail->qty));
-                $unitCost = $detail->kantin_cost !== null
-                    ? (int) round($detail->kantin_cost / max(1, (int) $detail->qty))
-                    : (int) round($buyPrice * (float) ($detail->conversion_factor ?? 1));
-                $margin = ($unitSellPrice - $unitCost) * (int) $item->qty_return;
+                if ($detail->kantin_cost !== null) {
+                    $cost = (int) round($detail->kantin_cost / max(1, (int) $detail->qty)) * (int) $item->qty_return;
+                } else {
+                    // Barang kembali ke lot asalnya dengan harga beli lot itu.
+                    $cost = app(BatchService::class)->returnToLots($detail, $baseQty, (bool) $item->restock_to_inventory);
+                    $item->update(['stock_cost' => $cost]);
+                }
+                $margin = $unitSellPrice * (int) $item->qty_return - $cost;
 
                 Profit::create([
                     'transaction_id' => $salesReturn->transaction_id,
@@ -351,7 +356,7 @@ class SalesReturnController extends Controller
             'transaction_id' => (int) $salesReturn->transaction_id,
             'items_summary' => $salesReturn->items->map(fn (SalesReturnItem $item) => [
                 'product_id' => $item->product_id,
-                'product_title' => $item->product?->title,
+                'product_title' => $item->transactionDetail?->item_name ?? $item->product?->title,
                 'qty_return' => (int) $item->qty_return,
                 'subtotal_return' => (int) $item->subtotal_return,
                 'restock_to_inventory' => (bool) $item->restock_to_inventory,
@@ -392,7 +397,7 @@ class SalesReturnController extends Controller
                 'transaction.details.product:id,title,barcode,sku,buy_price',
                 'transaction.details.salesReturnItems.salesReturn:id,status',
                 'items.product:id,title,barcode,sku,buy_price',
-                'items.transactionDetail:id,transaction_id,product_id,qty,price',
+                'items.transactionDetail:id,transaction_id,product_id,item_name,qty,price',
             ])
             ->when(! $request->user()->isSuperAdmin(), function (Builder $query) use ($request) {
                 $query->whereHas('transaction', fn (Builder $builder) => $builder->where('cashier_id', $request->user()->id));
@@ -499,7 +504,7 @@ class SalesReturnController extends Controller
                     'transaction_detail_id' => $item->transaction_detail_id,
                     'product' => $item->product ? [
                         'id' => $item->product->id,
-                        'title' => $item->product->title,
+                        'title' => $item->transactionDetail?->item_name ?? $item->product->title,
                         'barcode' => $item->product->barcode,
                         'sku' => $item->product->sku,
                     ] : null,

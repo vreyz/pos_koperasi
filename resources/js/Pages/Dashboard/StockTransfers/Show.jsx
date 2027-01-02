@@ -1,6 +1,7 @@
 import React from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { IconArrowLeft, IconArrowsLeftRight, IconSend, IconCheck, IconX } from "@tabler/icons-react";
 import { useAuthorization } from "@/Utils/authorization";
 
@@ -21,6 +22,7 @@ const statusBadge = (status) => {
 };
 
 export default function Show({ transfer }) {
+    const sort = useRowSort();
     const { can } = useAuthorization();
 
     const confirmAction = (action, label) => {
@@ -83,12 +85,12 @@ export default function Show({ transfer }) {
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b border-slate-200 dark:border-slate-700">
-                                        <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-200">Produk</th>
-                                        <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-200">Qty</th>
+                                        <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-200"><SortLink by="product.title" on={sort} table="items">Produk</SortLink></th>
+                                        <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-200"><SortLink by="qty" on={sort} table="items">Qty</SortLink></th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {transfer.items.map((item) => (
+                                    {sort.rows("items", transfer.items).map((item) => (
                                         <tr key={item.id} className="border-b border-slate-100 dark:border-slate-800">
                                             <td className="px-3 py-3">
                                                 <p className="font-medium text-slate-800 dark:text-slate-200">{item.product?.title || "-"}</p>

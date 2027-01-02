@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
+use App\Services\Cooperative\FinancingSettings;
+use App\Services\Cooperative\Signers;
 use App\Services\OutletAccessService;
 use App\Services\PurchaseOrderService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class PurchaseOrderController extends Controller
@@ -40,7 +43,7 @@ class PurchaseOrderController extends Controller
             ->when($filters['supplier'], fn ($q, $s) => $q->where('supplier_id', $s))
             ->when($filters['search'], fn ($q, $s) => $q->where('document_number', 'like', "%{$s}%"));
 
-        $orders = $query->paginate($this->perPage())->withQueryString();
+        $orders = $query->tap(fn ($q) => $this->sorted($q, ['document_number', 'supplier.name', 'status', 'items_count', 'creator.name']))->paginate($this->perPage())->withQueryString();
         $suppliers = Supplier::orderBy('name')->get(['id', 'name']);
 
         return Inertia::render('Dashboard/PurchaseOrders/Index', [
@@ -52,7 +55,7 @@ class PurchaseOrderController extends Controller
 
     public function create()
     {
-        $suppliers = Supplier::orderBy('name')->get(['id', 'name']);
+        $suppliers = Supplier::orderBy('name')->get(['id', 'name', 'code']);
         $products = Product::orderBy('title')->get(['id', 'title', 'sku', 'buy_price', 'stock']);
         $warehouses = $this->outletAccessService->warehousesFor(request()->user());
 
@@ -60,6 +63,9 @@ class PurchaseOrderController extends Controller
             'suppliers' => $suppliers,
             'products' => $products,
             'warehouses' => $warehouses,
+            'numbering' => $this->purchaseOrderService->numberParts() + [
+                'no_supplier' => Supplier::NO_SUPPLIER, 'divisions' => PurchaseOrderService::DIVISIONS, 'default_division' => PurchaseOrderService::DEFAULT_DIVISION,
+            ],
         ]);
     }
 
@@ -68,7 +74,8 @@ class PurchaseOrderController extends Controller
         $data = $request->validate([
             'supplier_id' => ['nullable', 'exists:suppliers,id'],
             'warehouse_id' => ['nullable', 'exists:warehouses,id'],
-            'document_number' => ['nullable', 'string', 'max:100'],
+            'document_number' => ['nullable', 'string', 'max:100', 'unique:purchase_orders,document_number'],
+            'division' => ['nullable', Rule::in(array_keys(PurchaseOrderService::DIVISIONS))],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,id'],
@@ -128,6 +135,22 @@ class PurchaseOrderController extends Controller
         return redirect()
             ->route('purchase-orders.index')
             ->with('success', 'Purchase order dibatalkan.');
+    }
+
+    public function print(Request $request, PurchaseOrder $purchaseOrder, Signers $signers)
+    {
+        $this->ensureOrderAccess($request, $purchaseOrder);
+        $purchaseOrder->load(['supplier:id,name', 'items.product:id,title,sku', 'creator:id,name']);
+        $list = $signers->all();
+        $creator = $purchaseOrder->creator ? $signers->fullName($purchaseOrder->creator) : null;
+
+        return Inertia::render('Dashboard/PurchaseOrders/Print', [
+            'order' => $purchaseOrder,
+            'date' => ($purchaseOrder->ordered_at ?? $purchaseOrder->created_at)->toDateString(),
+            'coop' => FinancingSettings::coop(),
+            'signers' => $list,
+            'defaultSigner' => collect($list)->contains('name', $creator) ? $creator : null,
+        ]);
     }
 
     private function ensureOrderAccess(Request $request, PurchaseOrder $order): void

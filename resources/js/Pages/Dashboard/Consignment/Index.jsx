@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Head, Link, useForm } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { IconBuildingWarehouse } from "@tabler/icons-react";
 import { useAuthorization } from "@/Utils/authorization";
 import { Badge, Field, PageHeader, Panel, Stat, btn, inputClass, rupiah, th, td, useFlashToasts } from "@/Components/Cooperative/ui";
@@ -8,6 +9,7 @@ import { SearchSelect, employeeOptions } from "@/Components/Cooperative/inputs";
 
 /** Daftar penitip barang konsinyasi + ringkasan stok titipan & hutang ke penitip. */
 export default function Index({ consignors, employees, numberCode }) {
+    const sort = useRowSort();
     useFlashToasts();
     const { can } = useAuthorization();
     const people = useMemo(() => employeeOptions(employees), [employees]);
@@ -38,12 +40,12 @@ export default function Index({ consignors, employees, numberCode }) {
                         <table className="w-full">
                             <thead className="bg-slate-50 dark:bg-slate-800/50">
                                 <tr>
-                                    <th className={th}>Nama</th><th className={`${th} text-right`}>Barang</th><th className={`${th} text-right`}>Stok</th>
-                                    <th className={`${th} text-right`}>Penjualan</th><th className={`${th} text-right`}>Hutang</th><th className={th}>Status</th>
+                                    <th className={th}><SortLink by="name" on={sort} table="list">Nama</SortLink></th><th className={`${th} text-right`}><SortLink by="summary.items" on={sort} table="list">Barang</SortLink></th><th className={`${th} text-right`}><SortLink by="summary.stock" on={sort} table="list">Stok</SortLink></th>
+                                    <th className={`${th} text-right`}><SortLink by="summary.sales" on={sort} table="list">Penjualan</SortLink></th><th className={`${th} text-right`}><SortLink by="summary.balance" on={sort} table="list">Hutang</SortLink></th><th className={th}><SortLink by="is_active" on={sort} table="list">Status</SortLink></th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {consignors.map((c) => (
+                                {sort.rows("list", consignors).map((c) => (
                                     <tr key={c.id}>
                                         <td className="px-3 py-1.5 text-sm">
                                             <Link className="font-medium text-primary-600 hover:underline" href={route("consignments.show", c.id)}>{c.name}</Link>

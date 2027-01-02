@@ -24,8 +24,8 @@ class CrmAutomationService
         return [
             'customer_types' => [
                 ['value' => 'all', 'label' => 'Semua Customer'],
-                ['value' => 'member', 'label' => 'Loyalty Member'],
-                ['value' => 'non_member', 'label' => 'Non Member'],
+                ['value' => 'member', 'label' => 'Anggota Koperasi'],
+                ['value' => 'non_member', 'label' => 'Bukan Anggota (Pegawai & Umum)'],
             ],
             'receivable_statuses' => [
                 ['value' => 'all', 'label' => 'Semua Status Piutang'],

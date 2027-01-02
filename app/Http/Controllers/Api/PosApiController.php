@@ -267,6 +267,8 @@ class PosApiController extends Controller
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'qty' => ['required', 'numeric', 'min:0.01'],
             'unit_id' => ['nullable', 'integer', 'exists:units,id'],
+            'custom_price' => ['nullable', 'integer', 'min:1', 'max:'.Product::MAX_OPEN_PRICE],
+            'item_name' => ['nullable', 'string', 'max:60'],
         ]);
 
         $shift = $this->cashierShiftService->getActiveShiftForUser($request->user()->id);
@@ -282,6 +284,12 @@ class PosApiController extends Controller
         if (! $product) {
             return $this->notFound('Produk tidak ditemukan.');
         }
+
+        $customPrice = $product->open_price ? ($validated['custom_price'] ?? null) : null;
+        if ($product->open_price && ! $customPrice) {
+            return $this->error("Isi harga {$product->title} dulu.", 422);
+        }
+        $itemName = $product->open_price ? Cart::cleanItemName($validated['item_name'] ?? null) : null;
 
         if ($product->is_composite) {
             $product->load('components');
@@ -312,13 +320,15 @@ class PosApiController extends Controller
                 return $this->error("Stok tidak mencukupi. Tersedia: {$availableStock}", 422);
             }
 
-            $sellPrice = $this->unitConversionService->getSellPrice($product, $unitId);
+            $sellPrice = $customPrice ?? $this->unitConversionService->getSellPrice($product, $unitId);
             $pu = $product->units()->where('unit_id', $unitId)->first();
             $conversionFactor = $pu?->pivot->conversion_factor ?? 1;
         }
 
         $cart = Cart::with('product')
             ->where('product_id', $validated['product_id'])
+            ->where('custom_price', $customPrice)
+            ->where('item_name', $itemName)
             ->where('cashier_id', $request->user()->id)
             ->active()
             ->first();
@@ -336,6 +346,8 @@ class PosApiController extends Controller
                 'conversion_factor' => $conversionFactor,
                 'qty' => $validated['qty'],
                 'price' => $sellPrice * $validated['qty'],
+                'custom_price' => $customPrice,
+                'item_name' => $itemName,
             ]);
         }
 
@@ -383,7 +395,7 @@ class PosApiController extends Controller
         $cart->qty = $validated['qty'];
         $cart->price = $product->is_composite
             ? (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty) * $validated['qty']
-            : $this->unitConversionService->getSellPrice($product, $cart->unit_id) * $validated['qty'];
+            : ($cart->custom_price ?? $this->unitConversionService->getSellPrice($product, $cart->unit_id)) * $validated['qty'];
         $cart->save();
 
         return $this->ok(new CartResource($cart->load('product', 'unit')), 'Keranjang diperbarui');
@@ -726,6 +738,8 @@ class PosApiController extends Controller
             'transactions.*.items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'transactions.*.items.*.qty' => ['required', 'numeric', 'min:0.01'],
             'transactions.*.items.*.unit_id' => ['nullable', 'integer', 'exists:units,id'],
+            'transactions.*.items.*.custom_price' => ['nullable', 'integer', 'min:1', 'max:'.Product::MAX_OPEN_PRICE],
+            'transactions.*.items.*.item_name' => ['nullable', 'string', 'max:60'],
         ]);
 
         $results = [];
@@ -807,6 +821,13 @@ class PosApiController extends Controller
                     return ['status' => 'failed', 'reason' => "Produk #{$item['product_id']} tidak ditemukan."];
                 }
 
+                $customPrice = $product->open_price ? ($item['custom_price'] ?? null) : null;
+                if ($product->open_price && ! $customPrice) {
+                    $this->deleteCarts($createdCartIds);
+
+                    return ['status' => 'failed', 'reason' => "Harga {$product->title} belum diisi."];
+                }
+
                 if ($product->is_composite) {
                     $product->load('components');
                     $sellPrice = (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty);
@@ -823,7 +844,7 @@ class PosApiController extends Controller
                     $unitId = (int) ($item['unit_id'] ?? $product->baseUnit()?->id ?? 1);
                     $pu = $product->units()->where('unit_id', $unitId)->first();
                     $conversionFactor = $pu?->pivot->conversion_factor ?? 1;
-                    $sellPrice = $this->unitConversionService->getSellPrice($product, $unitId);
+                    $sellPrice = $customPrice ?? $this->unitConversionService->getSellPrice($product, $unitId);
 
                     $cart = Cart::create([
                         'cashier_id' => $user->id,
@@ -833,6 +854,9 @@ class PosApiController extends Controller
                         'conversion_factor' => $conversionFactor,
                         'qty' => $item['qty'],
                         'price' => $sellPrice * $item['qty'],
+                        'custom_price' => $customPrice,
+                        // Boleh kosong: antrean offline dari sebelum kolom nama ada tetap harus masuk.
+                        'item_name' => $product->open_price ? Cart::cleanItemName($item['item_name'] ?? null) : null,
                     ]);
                 }
 

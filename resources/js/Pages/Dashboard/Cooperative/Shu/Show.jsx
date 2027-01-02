@@ -85,6 +85,7 @@ export default function Show({ period, allocations, adjustments, rules, stats, u
         {
             key: "name", label: "Nama", filter: "text",
             value: (a) => `${a.customer?.name || ""} ${a.customer?.nip || ""}`,
+            exportAs: [["Nama", (a) => a.customer?.name], ["NIP", (a) => a.customer?.nip]],
             render: (a) => (
                 <>
                     <div className="font-medium text-slate-900 dark:text-white">{a.customer?.name}</div>

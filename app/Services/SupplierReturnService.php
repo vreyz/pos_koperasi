@@ -8,8 +8,8 @@ use App\Models\SupplierReturn;
 use App\Models\SupplierReturnItem;
 use App\Models\User;
 use App\Models\Warehouse;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class SupplierReturnService
@@ -17,20 +17,9 @@ class SupplierReturnService
     public function __construct(
         private readonly AuditLogService $auditLogService,
         private readonly StockMutationService $stockMutationService,
-        private readonly OutletAccessService $outletAccessService
+        private readonly OutletAccessService $outletAccessService,
+        private readonly BatchService $batches,
     ) {}
-
-    public function generateDocumentNumber(): string
-    {
-        $prefix = 'SR-'.now()->format('Ymd').'-';
-        $last = SupplierReturn::where('document_number', 'like', $prefix.'%')
-            ->orderByDesc('document_number')
-            ->value('document_number');
-
-        $next = $last ? (int) Str::afterLast($last, '-') + 1 : 1;
-
-        return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
-    }
 
     public function createReturn(array $data, array $items, int $userId): SupplierReturn
     {
@@ -43,13 +32,13 @@ class SupplierReturnService
             $this->ensureWarehouseAccess($userId, $warehouseId);
         }
 
-        return DB::transaction(function () use ($data, $items, $userId) {
+        return retry(3, fn () => DB::transaction(function () use ($data, $items, $userId) {
             $return = SupplierReturn::create([
                 'supplier_id' => $data['supplier_id'] ?? null,
                 'warehouse_id' => $data['warehouse_id'] ?? null,
                 'goods_receiving_id' => $data['goods_receiving_id'] ?? null,
                 'payable_id' => $data['payable_id'] ?? null,
-                'document_number' => $this->generateDocumentNumber(),
+                'document_number' => DocumentNumber::forSupplier('supplier_returns', 'RB-', $data['supplier_id'] ?? null),
                 'status' => 'draft',
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $userId,
@@ -82,7 +71,7 @@ class SupplierReturnService
             );
 
             return $return;
-        });
+        }), 0, fn ($e) => $e instanceof UniqueConstraintViolationException);
     }
 
     public function complete(SupplierReturn $return, int $userId): void
@@ -125,7 +114,9 @@ class SupplierReturnService
                         ]);
                     }
 
+                    $pivotBefore = (int) ($pivot?->stock ?? 0);
                     $pivot?->decrement('stock', $qtyReturned);
+                    $this->batches->takeForSupplierReturn($product, $return->warehouse_id, $qtyReturned, $pivotBefore, $return->goods_receiving_id);
                 }
 
                 $this->stockMutationService->recordSupplierReturnOut(

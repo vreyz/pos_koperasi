@@ -4,7 +4,7 @@ import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconPencilPlus, IconPlus, IconTrash, IconDeviceFloppy } from "@tabler/icons-react";
 import { Field, PageHeader, Panel, btn, inputClass, useFlashToasts } from "@/Components/Cooperative/ui";
 import { MoneyInput, SearchSelect, employeeOptions } from "@/Components/Cooperative/inputs";
-import { AccountingTabs, AccountSelect, idr } from "@/Components/Accounting/shared";
+import { AccountSelect, idr } from "@/Components/Accounting/shared";
 
 const blank = () => ({ account: "", debit: "", credit: "", customer_id: "", memo: "" });
 const pad = (n) => String(n).padStart(2, "0");
@@ -23,7 +23,6 @@ export default function Manual({ accounts, employees, divisions }) {
         <>
             <Head title="Jurnal Umum" />
             <PageHeader icon={IconPencilPlus} title="Jurnal Umum" subtitle="Untuk koreksi atau kejadian yang belum ada di daftar Catat Kejadian. Debit harus sama dengan kredit." />
-            <AccountingTabs />
             <form onSubmit={(e) => { e.preventDefault(); post(route("accounting.manual.store")); }}>
                 <Panel>
                     <div className="grid gap-3 p-4 sm:grid-cols-[10rem_1fr_14rem]">

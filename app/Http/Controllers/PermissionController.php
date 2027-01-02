@@ -17,7 +17,8 @@ class PermissionController extends Controller
             ->when(request()->search, fn ($query) => $query->where('name', 'like', '%'.request()->search.'%'))
             ->select('id', 'name')
             ->latest()
-            ->paginate(7)
+            ->tap(fn ($q) => $this->sorted($q, ['name']))
+            ->paginate($this->perPage())
             ->withQueryString();
 
         // render view

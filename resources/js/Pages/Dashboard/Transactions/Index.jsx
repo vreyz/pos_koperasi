@@ -9,6 +9,7 @@ import { formatNumberId } from "@/Components/Cooperative/inputs";
 import BarcodeScanner from "@/Components/POS/BarcodeScanner";
 import CustomerSelect from "@/Components/POS/CustomerSelect";
 import HeldTransactions from "@/Components/POS/HeldTransactions";
+import CustomPrice from "@/Components/POS/CustomPrice";
 import KantinMenu from "@/Components/POS/KantinMenu";
 import OpenCashier from "@/Components/POS/OpenCashier";
 import ProductPicker from "@/Components/POS/ProductPicker";
@@ -16,7 +17,7 @@ import ProductSearch, { useProductIndex } from "@/Components/POS/ProductSearch";
 import ShoppingTable from "@/Components/POS/ShoppingTable";
 import SplitTenders from "@/Components/POS/SplitTenders";
 import useBarcodeScanner from "@/Hooks/useBarcodeScanner";
-import useCart from "@/Hooks/useCart";
+import useCart, { rowKey } from "@/Hooks/useCart";
 import useOfflineSales from "@/Hooks/useOfflineSales";
 import { queueTransaction } from "@/Utils/offlineDb";
 
@@ -126,9 +127,11 @@ function Cashier({
     const index = useProductIndex(products);
     const kantinProducts = useMemo(() => products.filter((product) => product.is_kantin), [products]);
 
-    const addProduct = (product, unit = null, qty = 1) => {
-        setSelected(product.id);
-        cart.add(product, unit, qty);
+    const [asking, setAsking] = useState(null); // menu harga bebas yang menunggu nama dan harganya diketik
+    const addProduct = (product, unit = null, qty = 1, customPrice = null, itemName = null) => {
+        if (product.open_price && customPrice === null) return setAsking({ product, qty });
+        setSelected(rowKey(product, customPrice, itemName));
+        cart.add(product, unit, qty, customPrice, itemName);
     };
     const unknownCode = (code) => {
         setLastScan(`Tidak ditemukan: ${code}`);
@@ -140,24 +143,24 @@ function Cashier({
         addProduct(choice.product, choice.unit);
         setLastScan(choice.product.title);
     };
-    useBarcodeScanner(scanCode, { enabled: !dialog });
+    useBarcodeScanner(scanCode, { enabled: !dialog && !asking });
 
-    const removeRow = (productId) => {
-        const i = items.findIndex((item) => item.product_id === productId);
+    const removeRow = (key) => {
+        const i = items.findIndex((item) => item.key === key);
         if (i < 0) return;
-        setSelected(items[i + 1]?.product_id ?? items[i - 1]?.product_id ?? null);
-        cart.remove(productId);
+        setSelected(items[i + 1]?.key ?? items[i - 1]?.key ?? null);
+        cart.remove(key);
     };
     const moveRow = (step) => {
         if (!items.length) return;
-        const i = items.findIndex((item) => item.product_id === selected);
-        setSelected(items[i < 0 ? items.length - 1 : Math.min(items.length - 1, Math.max(0, i + step))].product_id);
+        const i = items.findIndex((item) => item.key === selected);
+        setSelected(items[i < 0 ? items.length - 1 : Math.min(items.length - 1, Math.max(0, i + step))].key);
     };
     const editQty = () => {
-        const row = items.find((item) => item.product_id === selected) ?? items[items.length - 1];
+        const row = items.find((item) => item.key === selected) ?? items[items.length - 1];
         if (!row) return;
-        setSelected(row.product_id);
-        document.querySelector(`[data-qty="${row.product_id}"]`)?.focus();
+        setSelected(row.key);
+        document.querySelector(`[data-qty="${row.key}"]`)?.focus();
     };
 
     const holdCart = async () => {
@@ -317,7 +320,7 @@ function Cashier({
                     client_uuid: crypto.randomUUID(),
                     payment_method: payLater ? "pay_later" : method,
                     payment_gateway: null,
-                    items: items.map((item) => ({ product_id: item.product_id, unit_id: item.unit_id ?? null, qty: Number(item.qty) })),
+                    items: items.map((item) => ({ product_id: item.product_id, unit_id: item.unit_id ?? null, qty: Number(item.qty), custom_price: item.custom_price ?? null, item_name: item.item_name ?? null })),
                 },
                 offlineScopeKey
             ).then(() => {
@@ -367,8 +370,8 @@ function Cashier({
             };
             if (actions[event.key]) {
                 event.preventDefault();
-                // Selama Daftar Barang terbuka tombol cepat diam: pilihannya belum masuk belanja.
-                if (!event.repeat && dialog !== "products") actions[event.key]();
+                // Selama Daftar Barang atau isian harga terbuka tombol cepat diam: pilihannya belum masuk belanja.
+                if (!event.repeat && !asking && dialog !== "products") actions[event.key]();
             } else if (dialog !== "products" && event.key === "Delete" && event.target === document.body && selected) {
                 removeRow(selected);
             }
@@ -639,7 +642,21 @@ function Cashier({
             </div>
 
             {dialog === "products" && <ProductPicker index={index} items={items} onAdd={(picks) => picks.forEach(({ choice, qty }) => addProduct(choice.product, choice.unit, qty))} onClose={closeDialog} />}
-            {dialog === "kantin" && <KantinMenu products={kantinProducts} items={items} onPick={(product) => addProduct(product)} onClose={closeDialog} />}
+            {dialog === "kantin" && !asking && <KantinMenu products={kantinProducts} items={items} onPick={(product) => addProduct(product)} onClose={closeDialog} />}
+            {asking && (
+                <CustomPrice
+                    product={asking.product}
+                    onSubmit={(name, price) => {
+                        addProduct(asking.product, null, asking.qty, price, name);
+                        setAsking(null);
+                        if (!dialog) focusSearch();
+                    }}
+                    onClose={() => {
+                        setAsking(null);
+                        if (!dialog) focusSearch();
+                    }}
+                />
+            )}
             {dialog === "held" && <HeldTransactions held={held} hasActiveCart={items.length > 0} onResume={resumeCart} onDelete={cart.clearHold} onClose={closeDialog} />}
             {dialog === "camera" && (
                 <BarcodeScanner onScan={scanCode} onClose={closeDialog}>

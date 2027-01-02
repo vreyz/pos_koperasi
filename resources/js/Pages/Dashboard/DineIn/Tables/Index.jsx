@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, router, useForm } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import {
@@ -82,6 +83,7 @@ function TableShape({ table, onDragStart, isSelected, onClick }) {
 }
 
 export default function Index({ tables, areas, filters }) {
+    const sort = useRowSort();
     const { can } = useAuthorization();
     const canCreate = can("dine-tables-create");
     const canUpdate = can("dine-tables-update");
@@ -397,15 +399,15 @@ export default function Index({ tables, areas, filters }) {
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Meja</Table.Th>
-                                <Table.Th>Area</Table.Th>
-                                <Table.Th>Kapasitas</Table.Th>
-                                <Table.Th>Status</Table.Th>
+                                <Table.Th><SortLink by="name" on={sort} table="list">Meja</SortLink></Table.Th>
+                                <Table.Th><SortLink by="area.name" on={sort} table="list">Area</SortLink></Table.Th>
+                                <Table.Th><SortLink by="capacity" on={sort} table="list">Kapasitas</SortLink></Table.Th>
+                                <Table.Th><SortLink by="is_active" on={sort} table="list">Status</SortLink></Table.Th>
                                 <Table.Th></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
-                            {tables.map((table) => (
+                            {sort.rows("list", tables).map((table) => (
                                 <tr
                                     className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                                     key={table.id}

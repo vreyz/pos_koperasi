@@ -78,7 +78,7 @@ export default function PriceLists({ priceLists }) {
                                         <option value="all">Semua Pelanggan</option>
                                         <option value="walk_in">Walk-in</option>
                                         <option value="registered">Terdaftar</option>
-                                        <option value="member">Member</option>
+                                        <option value="member">Anggota Koperasi</option>
                                     </select>
                                 </div>
                                 <div>

@@ -1,6 +1,7 @@
 import React from "react";
 import { Head, Link, usePage } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
 import { IconArrowsLeftRight, IconEye, IconPlus } from "@tabler/icons-react";
@@ -59,12 +60,12 @@ export default function Index({ transfers }) {
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Dokumen</Table.Th>
-                                <Table.Th>Asal</Table.Th>
-                                <Table.Th>Tujuan</Table.Th>
-                                <Table.Th>Status</Table.Th>
-                                <Table.Th>Item</Table.Th>
-                                <Table.Th>Dibuat</Table.Th>
+                                <Table.Th><SortLink by="document_number">Dokumen</SortLink></Table.Th>
+                                <Table.Th><SortLink by="sourceWarehouse.name">Asal</SortLink></Table.Th>
+                                <Table.Th><SortLink by="destinationWarehouse.name">Tujuan</SortLink></Table.Th>
+                                <Table.Th><SortLink by="status">Status</SortLink></Table.Th>
+                                <Table.Th><SortLink by="items_count">Item</SortLink></Table.Th>
+                                <Table.Th><SortLink by="created_at">Dibuat</SortLink></Table.Th>
                                 <Table.Th className="w-24 text-center">Aksi</Table.Th>
                             </tr>
                         </Table.Thead>
@@ -97,7 +98,7 @@ export default function Index({ transfers }) {
                     </Table>
                 </Table.Card>
 
-                {transfers.last_page > 1 && <Pagination links={transfers.links} />}
+                <Pagination links={transfers.links} />
             </div>
         </>
     );

@@ -54,6 +54,7 @@ class CustomerVoucherController extends Controller
                 };
             })
             ->latest()
+            ->tap(fn ($q) => $this->sorted($q, ['code', 'customer.name', 'benefit' => ['discount_type', 'discount_value'], 'status' => ['is_used', 'is_active', 'expires_at'], 'expires_at']))
             ->paginate($this->perPage())
             ->withQueryString();
 

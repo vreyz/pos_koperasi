@@ -1,5 +1,6 @@
 /* Import design tokens first */
 @import './design-tokens.css';
+@import './menu-colors.css';
 
 /* Tailwind directives */
 @import 'tailwindcss/base';
@@ -61,7 +62,7 @@
         color: #a3b0c4;
     }
     .dark :is(.text-primary-600, .text-primary-700, .text-primary-800, .text-primary-500):not([class*="dark:text-"]):not(.light-surface, .light-surface *) {
-        color: #9dbbe6;
+        color: rgb(var(--color-primary-300));
     }
     .dark :is(.bg-white, .bg-slate-50, .bg-gray-50):not([class*="dark:bg-"]):not(.light-surface, .light-surface *) {
         background-color: #132744;
@@ -74,5 +75,60 @@
     }
     .dark :is(.divide-slate-100, .divide-slate-200, .divide-gray-100, .divide-gray-200):not([class*="dark:divide-"]):not(.light-surface, .light-surface *) > :not([hidden]) ~ :not([hidden]) {
         border-color: #1e2f4d;
+    }
+}
+
+/* Judul halaman, baris pencarian/tombol, dan judul kolom tetap di atas saat isi digulir (resources/js/Hooks/useListView.js). */
+@media screen {
+    [data-sticky-clip] { overflow: clip !important; }
+    main :is(thead, .list-head) {
+        position: sticky;
+        top: var(--sticky-top, 0px);
+        z-index: 10;
+        background-color: #f8fafc;
+    }
+    main :is(thead, .list-head).sticky-wide { position: relative; top: 0; }
+    [data-sticky-bar] {
+        --bar-bg: theme("colors.slate.100");
+        position: sticky;
+        top: var(--sticky-top, 0px);
+        z-index: var(--sticky-layer, 20);
+        background-color: var(--bar-bg);
+        box-shadow: 0 0 0 8px var(--bar-bg); /* menutup celah antar baris (BAR_GAP) */
+    }
+    .dark [data-sticky-bar] { --bar-bg: theme("colors.slate.950"); }
+    [data-sticky-bar]:has(.fixed.inset-0) { z-index: 60; } /* dialog di dalam baris tetap paling depan */
+    .dark main :is(thead, .list-head):not(.light-surface *) { background-color: theme("colors.slate.950"); }
+}
+
+/*
+ * Halaman daftar/tabel: bagian judul sampai data dirapatkan supaya lebih banyak baris terlihat.
+ * .page-body ada di DashboardLayout; halaman tanpa tabel dan tanpa baris halaman tidak terpengaruh.
+ */
+@media screen {
+    main:is(:has(table), :has(+ #page-footer:not(:empty))) > .page-body {
+        padding-top: 0.5rem;
+
+        & .mb-6, & .mb-4, & .mb-3 { margin-bottom: 0.5rem; }
+        & .space-y-6 > :not([hidden]) ~ :not([hidden]),
+        & .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
+        & .gap-6, & .gap-4 { gap: 0.5rem; }
+        & .rounded-2xl.p-5, & .rounded-2xl.p-4 { padding: 0.5rem 0.75rem; }
+
+        /* Judul dan keterangannya satu baris, tombol lebih pendek. */
+        & h1:is(.text-2xl, .text-xl) { font-size: 1.125rem; line-height: 1.5rem; }
+        & h1 svg { width: 1.25rem; height: 1.25rem; }
+        & div:has(> h1 + p) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.625rem; }
+        & h1 + p { margin-top: 0; font-size: 0.8125rem; }
+        & :is(a, button).py-2\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+        & :is(input, select).h-11 { height: 2.25rem; }
+        & p.text-2xl { font-size: 1.125rem; line-height: 1.5rem; }
+    }
+
+    /* Daftar berhalaman: judul kotak ("Data Produk") hanya mengulang judul halaman. */
+    main:has(+ #page-footer:not(:empty)) .table-title:has(+ * > .table-box) {
+        display: none;
+
+        & + * > .table-box { border-top-width: 1px; border-top-left-radius: 0.5rem; border-top-right-radius: 0.5rem; }
     }
 }

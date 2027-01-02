@@ -20,6 +20,7 @@ class SalesReturnItem extends Model
         'subtotal',
         'return_reason',
         'restock_to_inventory',
+        'stock_cost',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class SalesReturnItem extends Model
         'qty_return' => 'integer',
         'unit_price' => 'integer',
         'subtotal' => 'integer',
+        'stock_cost' => 'integer',
         'restock_to_inventory' => 'boolean',
     ];
 

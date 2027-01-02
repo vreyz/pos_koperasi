@@ -7,8 +7,10 @@ use App\Models\Customer;
 use App\Models\CustomerSegment;
 use App\Models\CustomerVoucher;
 use App\Models\Transaction;
+use App\Services\Cooperative\PersonForm;
 use App\Services\CustomerSegmentationService;
 use App\Services\LoyaltyService;
+use App\Support\Phone;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +26,8 @@ class CustomerController extends Controller
 {
     public function __construct(
         private readonly LoyaltyService $loyaltyService,
-        private readonly CustomerSegmentationService $segmentationService
+        private readonly CustomerSegmentationService $segmentationService,
+        private readonly PersonForm $personForm,
     ) {}
 
     /**
@@ -34,19 +37,12 @@ class CustomerController extends Controller
      */
     public function index()
     {
-        // get customers
-        $customers = Customer::when(request()->search, function ($customers) {
-            $search = request()->search;
-            $customers = $customers->where(function ($query) use ($search) {
-                $query
-                    ->where('name', 'like', '%'.$search.'%')
-                    ->orWhere('member_code', 'like', '%'.$search.'%');
-            });
-        })->latest()->paginate($this->perPage())->withQueryString();
+        $filters = request()->only(['search', 'tier', 'type']);
 
-        // return inertia
         return Inertia::render('Dashboard/Customers/Index', [
-            'customers' => $customers,
+            'customers' => Customer::listFilter($filters)->latest()->tap(fn ($q) => $this->sorted($q, ['name', 'loyalty_tier', 'no_telp', 'address', 'created_at']))->paginate($this->perPage())->withQueryString(),
+            'filters' => $filters,
+            'types' => Customer::EMPLOYEE_TYPES,
         ]);
     }
 
@@ -57,12 +53,7 @@ class CustomerController extends Controller
      */
     public function create()
     {
-        $provinces = Province::select('code', 'name')->orderBy('name')->get();
-
-        return Inertia::render('Dashboard/Customers/Create', [
-            'provinces' => $provinces,
-            'tierOptions' => $this->loyaltyService->tierOptions(),
-        ]);
+        return Inertia::render('Dashboard/Customers/Create', $this->personForm->props());
     }
 
     /**
@@ -72,41 +63,7 @@ class CustomerController extends Controller
      */
     public function store(Request $request)
     {
-        /**
-         * validate
-         */
-        $request->validate([
-            'name' => 'required',
-            'no_telp' => 'required|unique:customers',
-            'address' => 'required',
-            'is_loyalty_member' => 'nullable|boolean',
-            'loyalty_tier' => ['nullable', 'string', Rule::in(array_keys($this->loyaltyService->tiers()))],
-            'province_id' => 'required|string',
-            'regency_id' => 'required|string',
-            'district_id' => 'required|string',
-            'village_id' => 'required|string',
-        ]);
-
-        $province = Province::where('code', $request->province_id)->first();
-        $regency = City::where('code', $request->regency_id)->first();
-        $district = District::where('code', $request->district_id)->first();
-        $village = Village::where('code', $request->village_id)->first();
-
-        // create customer
-        Customer::create([
-            ...$this->resolveLoyaltyPayload($request),
-            'name' => $request->name,
-            'no_telp' => $request->no_telp,
-            'address' => $request->address,
-            'province_id' => $request->province_id,
-            'province_name' => $province?->name,
-            'regency_id' => $request->regency_id,
-            'regency_name' => $regency?->name,
-            'district_id' => $request->district_id,
-            'district_name' => $district?->name,
-            'village_id' => $request->village_id,
-            'village_name' => $village?->name,
-        ]);
+        $this->personForm->save($request);
 
         // redirect
         return to_route('customers.index');
@@ -119,6 +76,7 @@ class CustomerController extends Controller
      */
     public function storeAjax(Request $request)
     {
+        $request->merge(['no_telp' => Phone::normalize($request->input('no_telp'))]);
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'no_telp' => 'required|string|unique:customers,no_telp',
@@ -188,25 +146,7 @@ class CustomerController extends Controller
      */
     public function edit(Customer $customer)
     {
-        $provinces = Province::select('code', 'name')->orderBy('name')->get();
-        $regencies = $customer->province_id
-            ? City::where('province_code', $customer->province_id)->select('code', 'name')->orderBy('name')->get()
-            : [];
-        $districts = $customer->regency_id
-            ? District::where('city_code', $customer->regency_id)->select('code', 'name')->orderBy('name')->get()
-            : [];
-        $villages = $customer->district_id
-            ? Village::where('district_code', $customer->district_id)->select('code', 'name')->orderBy('name')->get()
-            : [];
-
-        return Inertia::render('Dashboard/Customers/Edit', [
-            'customer' => $customer,
-            'tierOptions' => $this->loyaltyService->tierOptions(),
-            'provinces' => $provinces,
-            'regencies' => $regencies,
-            'districts' => $districts,
-            'villages' => $villages,
-        ]);
+        return Inertia::render('Dashboard/Customers/Edit', $this->personForm->props($customer));
     }
 
     /**
@@ -217,44 +157,24 @@ class CustomerController extends Controller
      */
     public function update(Request $request, Customer $customer)
     {
-        /**
-         * validate
-         */
-        $request->validate([
-            'name' => 'required',
-            'no_telp' => 'required|unique:customers,no_telp,'.$customer->id,
-            'address' => 'required',
-            'is_loyalty_member' => 'nullable|boolean',
-            'loyalty_tier' => ['nullable', 'string', Rule::in(array_keys($this->loyaltyService->tiers()))],
-            'province_id' => 'required|string',
-            'regency_id' => 'required|string',
-            'district_id' => 'required|string',
-            'village_id' => 'required|string',
-        ]);
-
-        $province = Province::where('code', $request->province_id)->first();
-        $regency = City::where('code', $request->regency_id)->first();
-        $district = District::where('code', $request->district_id)->first();
-        $village = Village::where('code', $request->village_id)->first();
-
-        // update customer
-        $customer->update([
-            ...$this->resolveLoyaltyPayload($request, $customer),
-            'name' => $request->name,
-            'no_telp' => $request->no_telp,
-            'address' => $request->address,
-            'province_id' => $request->province_id,
-            'province_name' => $province?->name,
-            'regency_id' => $request->regency_id,
-            'regency_name' => $regency?->name,
-            'district_id' => $request->district_id,
-            'district_name' => $district?->name,
-            'village_id' => $request->village_id,
-            'village_name' => $village?->name,
-        ]);
+        $this->personForm->save($request, $customer);
 
         // redirect
         return to_route('customers.index');
+    }
+
+    /** Kasir melengkapi nomor WA saat mengirim transaksi; mengganti nomor yang sudah ada perlu izin ubah pelanggan. */
+    public function updatePhone(Request $request, Customer $customer)
+    {
+        abort_unless($customer->no_telp === null || $request->user()->can('customers-edit'), 403);
+        $request->merge(['no_telp' => Phone::whatsapp($request->input('no_telp'))]);
+        $data = $request->validate(
+            ['no_telp' => ['required', Rule::unique('customers', 'no_telp')->ignore($customer->id)]],
+            ['no_telp.required' => 'Nomor WA tidak benar. Contoh: 081234567890.', 'no_telp.unique' => 'Nomor ini sudah dipakai pelanggan lain.'],
+        );
+        $customer->update($data);
+
+        return back()->with('success', 'Nomor WA disimpan.');
     }
 
     public function show(Customer $customer)
@@ -380,7 +300,7 @@ class CustomerController extends Controller
             'loyalty' => [
                 'is_member' => (bool) $customer->is_loyalty_member,
                 'member_code' => $customer->member_code,
-                'tier' => $customer->loyalty_tier,
+                'tier' => $customer->memberTypeLabel(),
                 'points' => (int) $customer->loyalty_points,
                 'member_since' => optional($customer->loyalty_member_since)?->format('d M Y'),
             ],
@@ -393,21 +313,12 @@ class CustomerController extends Controller
 
     public function upgradeToMember(Request $request, Customer $customer)
     {
-        $validated = $request->validate([
-            'loyalty_tier' => ['nullable', 'string', Rule::in(array_keys($this->loyaltyService->tiers()))],
-        ]);
-
-        $customer->update([
-            'is_loyalty_member' => true,
-            'member_code' => $customer->member_code ?? $this->loyaltyService->issueMemberCode(),
-            'loyalty_tier' => $validated['loyalty_tier'] ?? $customer->loyalty_tier ?? LoyaltyService::TIER_REGULAR,
-            'loyalty_member_since' => $customer->loyalty_member_since ?? now(),
-        ]);
+        $customer->update($this->loyaltyService->membershipPayload(['loyalty_tier' => Customer::MEMBER_ANGGOTA], $customer));
 
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
-                'message' => 'Pelanggan berhasil di-upgrade menjadi member.',
+                'message' => 'Pelanggan sekarang menjadi Anggota Koperasi.',
                 'customer' => [
                     'id' => $customer->id,
                     'name' => $customer->name,
@@ -421,27 +332,12 @@ class CustomerController extends Controller
             ]);
         }
 
-        return back()->with('success', 'Pelanggan berhasil di-upgrade menjadi member.');
+        return back()->with('success', 'Pelanggan sekarang menjadi Anggota Koperasi.');
     }
 
     private function resolveLoyaltyPayload(Request $request, ?Customer $customer = null): array
     {
-        $isMember = $request->boolean('is_loyalty_member');
-        $existingTier = $customer?->loyalty_tier ?? LoyaltyService::TIER_REGULAR;
-        $requestedTier = $request->input('loyalty_tier', $existingTier);
-
-        return [
-            'is_loyalty_member' => $isMember,
-            'member_code' => $isMember
-                ? ($customer?->member_code ?? $this->loyaltyService->issueMemberCode())
-                : $customer?->member_code,
-            'loyalty_tier' => $isMember
-                ? $requestedTier
-                : ($customer?->loyalty_tier ?? LoyaltyService::TIER_REGULAR),
-            'loyalty_member_since' => $isMember
-                ? ($customer?->loyalty_member_since ?? now())
-                : $customer?->loyalty_member_since,
-        ];
+        return $this->loyaltyService->membershipPayload($request->only(['loyalty_tier', 'is_loyalty_member']), $customer);
     }
 
     private function buildStats(Customer $customer)

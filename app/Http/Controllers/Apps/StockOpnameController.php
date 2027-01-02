@@ -13,12 +13,13 @@ use App\Models\StockOpname;
 use App\Models\StockOpnameItem;
 use App\Models\Warehouse;
 use App\Services\AuditLogService;
+use App\Services\BatchService;
+use App\Services\Inventory\StockCountService;
 use App\Services\OutletAccessService;
 use App\Services\StockMutationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -28,7 +29,8 @@ class StockOpnameController extends Controller
     public function __construct(
         private readonly StockMutationService $stockMutationService,
         private readonly AuditLogService $auditLogService,
-        private readonly OutletAccessService $outletAccessService
+        private readonly OutletAccessService $outletAccessService,
+        private readonly StockCountService $counts,
     ) {}
 
     public function index(Request $request): Response
@@ -58,6 +60,7 @@ class StockOpnameController extends Controller
             ->when($filters['warehouse_id'], fn ($query, $warehouseId) => $query->where('warehouse_id', $warehouseId))
             ->withCount('items')
             ->latest()
+            ->tap(fn ($q) => $this->sorted($q, ['code', 'status', 'items_count', 'creator.name', 'finalized_at']))
             ->paginate($this->perPage())->withQueryString()
             ->withQueryString();
 
@@ -82,7 +85,7 @@ class StockOpnameController extends Controller
         $this->ensureWarehouseAccess($request->user(), $request->validated('warehouse_id'));
 
         $stockOpname = StockOpname::create([
-            'code' => $this->generateCode(),
+            'code' => StockOpname::newCode(),
             'warehouse_id' => $request->validated('warehouse_id'),
             'notes' => $request->validated('notes'),
             'status' => 'draft',
@@ -170,6 +173,9 @@ class StockOpnameController extends Controller
             $wh = $product->warehouses()->where('warehouse_id', $stockOpname->warehouse_id)->first();
             $systemStock = $wh?->pivot->stock ?? 0;
         }
+        if ($stockOpname->count_at && $stockOpname->warehouse_id) {
+            $systemStock = (int) ($this->counts->stockAt($stockOpname->count_at, $stockOpname->warehouse_id, [$product->id])[$product->id] ?? 0);
+        }
 
         $stockOpname->items()->create([
             'product_id' => $product->id,
@@ -220,13 +226,16 @@ class StockOpnameController extends Controller
         $this->ensureWarehouseAccess($request->user(), $stockOpname->warehouse_id);
         $this->ensureDraft($stockOpname);
 
+        $changed = $this->counts->refresh($stockOpname); // ada transaksi yang baru dimasukkan untuk sebelum saat hitung
         $stockOpname->load('items.product');
         $beforeStatus = $stockOpname->status;
 
         foreach ($stockOpname->items as $item) {
             if ($item->difference !== null && $item->difference !== 0 && blank($item->adjustment_reason)) {
                 throw ValidationException::withMessages([
-                    'finalize' => 'Masih ada item selisih yang belum memiliki alasan adjustment.',
+                    'finalize' => $changed > 0
+                        ? "Stok tercatat {$changed} barang berubah karena ada transaksi yang baru dimasukkan. Lengkapi lagi penjelasan selisihnya."
+                        : 'Masih ada item selisih yang belum memiliki alasan adjustment.',
                 ]);
             }
         }
@@ -240,6 +249,23 @@ class StockOpnameController extends Controller
                 $product = $item->product()->lockForUpdate()->first();
 
                 if (! $product) {
+                    continue;
+                }
+
+                // Opname per tanggal: yang dikoreksi hanya selisihnya, penjualan sesudah tanggal hitung tetap utuh.
+                if ($stockOpname->count_at && $stockOpname->warehouse_id) {
+                    $difference = (int) $item->difference;
+                    if ($difference !== 0) {
+                        $pivot = ProductWarehouse::where(['product_id' => $product->id, 'warehouse_id' => $stockOpname->warehouse_id])->lockForUpdate()->first();
+                        ProductWarehouse::updateOrCreate(
+                            ['product_id' => $product->id, 'warehouse_id' => $stockOpname->warehouse_id],
+                            ['stock' => (int) ($pivot?->stock ?? 0) + $difference]
+                        );
+                        $item->update(['stock_cost' => app(BatchService::class)->adjust($product, $stockOpname->warehouse_id, $difference, (int) ($pivot?->stock ?? 0))]);
+                        $product->update(['stock' => $product->stockTotal()]);
+                        $this->counts->adjust($stockOpname, $product, $difference, (int) $item->physical_stock, $item->adjustment_reason, $request->user()?->id);
+                    }
+
                     continue;
                 }
 
@@ -265,6 +291,7 @@ class StockOpnameController extends Controller
                     $product->update(['stock' => $stockAfter]);
                 }
 
+                $item->update(['stock_cost' => app(BatchService::class)->adjust($product, $stockOpname->warehouse_id, $stockAfter - $stockBefore, $stockBefore)]);
                 $this->stockMutationService->recordStockOpnameAdjustment(
                     product: $product,
                     stockOpname: $stockOpname,
@@ -330,14 +357,5 @@ class StockOpnameController extends Controller
         if ($item->stock_opname_id !== $stockOpname->id) {
             abort(404);
         }
-    }
-
-    private function generateCode(): string
-    {
-        do {
-            $code = 'SO-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
-        } while (StockOpname::where('code', $code)->exists());
-
-        return $code;
     }
 }

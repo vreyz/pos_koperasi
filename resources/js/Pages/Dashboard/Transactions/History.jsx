@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Head, router, Link, usePage } from "@inertiajs/react";
+import { Head, router, Link, useForm, usePage } from "@inertiajs/react";
+import Modal from "@/Components/Modal";
+import { Field, btn, inputClass } from "@/Components/Cooperative/ui";
+import { phoneLocal } from "@/Utils/phone";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink } from "@/Components/Dashboard/Sort";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
@@ -34,6 +38,56 @@ const formatCurrency = (value = 0) =>
         minimumFractionDigits: 0,
     }).format(value);
 
+const formatDateTime = (value) =>
+    value ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "-";
+
+/** Buka WhatsApp pelanggan dengan isi transaksi. Pelanggan tanpa nomor: minta nomornya dulu. */
+function WhatsAppButton({ transaction, onAskPhone, compact }) {
+    const className = compact
+        ? "inline-flex items-center justify-center w-9 h-9 rounded-lg text-green-600 hover:text-green-700 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:hover:bg-green-900/50 transition-colors"
+        : "inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold rounded-lg bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-300";
+    const { can } = useAuthorization();
+    const phone = phoneLocal(transaction.customer?.no_telp);
+    const content = <><IconBrandWhatsapp size={compact ? 18 : 14} />{!compact && " Kirim WA"}</>;
+    if (transaction.customer && !phone && (can("transactions-access") || can("customers-edit"))) {
+        return <button type="button" onClick={() => onAskPhone(transaction)} className={className} title="Kirim ke WhatsApp (nomor belum ada)">{content}</button>;
+    }
+    return (
+        <a href={route("transactions.whatsapp", transaction.id)} target="_blank" rel="noopener noreferrer" className={className} title={phone ? `Kirim ke WhatsApp ${phone}` : "Kirim ke WhatsApp (pilih penerima)"}>
+            {content}
+        </a>
+    );
+}
+
+function PhoneDialog({ transaction, onClose }) {
+    const form = useForm({ no_telp: "" });
+    const [saved, setSaved] = useState(false);
+    const submit = (event) => {
+        event.preventDefault();
+        form.patch(route("customers.phone", transaction.customer.id), { preserveScroll: true, preserveState: true, onSuccess: () => setSaved(true) });
+    };
+    return (
+        <Modal show onClose={onClose} maxWidth="md">
+            <form onSubmit={submit} className="space-y-4 p-6">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Kirim transaksi lewat WhatsApp</h2>
+                {saved ? (
+                    <p className="text-sm text-slate-600 dark:text-slate-300">Nomor {transaction.customer.name} sudah disimpan. Tekan tombol di bawah untuk membuka WhatsApp.</p>
+                ) : (
+                    <Field label={`Nomor WA ${transaction.customer.name}`} error={form.errors.no_telp} hint="Belum ada di aplikasi. Setelah diisi, nomornya tersimpan untuk seterusnya.">
+                        <input className={inputClass} autoFocus inputMode="tel" placeholder="08xxxxxxxxxx" value={form.data.no_telp} onChange={(e) => form.setData("no_telp", e.target.value)} />
+                    </Field>
+                )}
+                <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={onClose} className={btn.secondary}>Batal</button>
+                    {saved
+                        ? <a href={route("transactions.whatsapp", transaction.id)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={btn.primary}><IconBrandWhatsapp size={18} /> Buka WhatsApp</a>
+                        : <button type="submit" disabled={form.processing} className={btn.primary}>Simpan nomor</button>}
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
 const History = ({ transactions, filters, warehouses = [] }) => {
     const { can } = useAuthorization();
     const canCreateSalesReturn = can("sales-returns-create");
@@ -48,6 +102,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
         open: false,
         transaction: null,
     });
+    const [phoneFor, setPhoneFor] = useState(null);
     const [isConfirming, setIsConfirming] = useState(false);
 
     useEffect(() => {
@@ -147,7 +202,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                     </label>
                                     <input
                                         type="text"
-                                        placeholder="TRX-..."
+                                        placeholder="00001/KSR/I/27"
                                         value={filterData.invoice}
                                         onChange={(e) =>
                                             handleChange(
@@ -239,27 +294,13 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                         <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                             No
                                         </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                            Invoice
-                                        </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                            Tanggal
-                                        </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                            Kasir
-                                        </th>
-                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                            Pelanggan
-                                        </th>
-                                        <th className="px-4 py-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                            Item
-                                        </th>
-                                        <th className="px-4 py-4 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                            Total
-                                        </th>
-                                        <th className="px-4 py-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                            Status
-                                        </th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><SortLink by="invoice">Invoice</SortLink></th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><SortLink by="created_at">Tanggal</SortLink></th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><SortLink by="cashier.name">Kasir</SortLink></th>
+                                        <th className="px-4 py-4 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><SortLink by="customer.name">Pelanggan</SortLink></th>
+                                        <th className="px-4 py-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><SortLink by="total_items">Item</SortLink></th>
+                                        <th className="px-4 py-4 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><SortLink by="grand_total">Total</SortLink></th>
+                                        <th className="px-4 py-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><SortLink by="payment_status">Status</SortLink></th>
                                         <th className="px-4 py-4 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                             Aksi
                                         </th>
@@ -282,7 +323,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                                 </span>
                                             </td>
                                             <td className="px-4 py-4 text-sm text-slate-600 dark:text-slate-400">
-                                                {transaction.created_at}
+                                                {formatDateTime(transaction.created_at)}
                                             </td>
                                             <td className="px-4 py-4 text-sm text-slate-600 dark:text-slate-400">
                                                 {transaction.cashier?.name ??
@@ -359,23 +400,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                                         </span>
                                                         )
                                                     ) : null}
-                                                    <a
-                                                        href={`https://wa.me/?text=${encodeURIComponent(
-                                                            `Invoice ${transaction.invoice}: ${route(
-                                                                "transactions.public",
-                                                                transaction.invoice,
-                                                                { token: transaction.access_token }
-                                                            )}`
-                                                        )}`}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-green-600 hover:text-green-700 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:hover:bg-green-900/50 transition-colors"
-                                                        title="Bagikan ke WhatsApp"
-                                                    >
-                                                        <IconBrandWhatsapp
-                                                            size={18}
-                                                        />
-                                                    </a>
+                                                    <WhatsAppButton transaction={transaction} onAskPhone={setPhoneFor} compact />
                                                     {canCreateCrmCampaign && (
                                                         <Link
                                                             href={route(
@@ -426,7 +451,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                                 {transaction.invoice}
                                             </p>
                                             <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                {transaction.created_at}
+                                                {formatDateTime(transaction.created_at)}
                                             </p>
                                         </div>
                                         <div className="text-right space-y-2">
@@ -549,6 +574,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                         >
                                             Invoice
                                         </a>
+                                        <WhatsAppButton transaction={transaction} onAskPhone={setPhoneFor} />
                                         {canCreateCrmCampaign && (
                                             <Link
                                                 href={route(
@@ -599,8 +625,10 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                     </div>
                 )}
 
-                {links.length > 3 && <Pagination links={links} />}
+                <Pagination links={links} />
             </div>
+
+            {phoneFor && <PhoneDialog transaction={phoneFor} onClose={() => setPhoneFor(null)} />}
 
             {/* Confirmation Modal */}
             {confirmModal.open && confirmModal.transaction && (

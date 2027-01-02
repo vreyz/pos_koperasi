@@ -3,7 +3,7 @@ import { Head, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { IconReportMoney, IconPrinter } from "@tabler/icons-react";
 import { Badge, PageHeader, Panel, btn, useFlashToasts } from "@/Components/Cooperative/ui";
-import { AccountingTabs, PeriodFilter, idr, fmtDate } from "@/Components/Accounting/shared";
+import { PeriodFilter, idr, fmtDate } from "@/Components/Accounting/shared";
 
 const TABS = [["neraca", "Neraca"], ["phu", "PHU per Divisi"], ["ekuitas", "Perubahan Ekuitas"], ["kas", "Arus Kas"]];
 const cell = "min-w-[14rem] px-3 py-1 text-sm";
@@ -164,7 +164,6 @@ export default function Reports({ filters, balance, balancePrior, income, equity
                 subtitle="Dihitung langsung dari jurnal."
                 actions={<button type="button" className={btn.secondary} onClick={() => window.print()}><IconPrinter size={16} /> Cetak</button>}
             />
-            <AccountingTabs />
             <PeriodFilter routeName="accounting.reports" filters={filters}>
                 <Check value={balance.totals.selisih} label="Neraca" />
                 <Check value={equity.selisih} label="Ekuitas" />

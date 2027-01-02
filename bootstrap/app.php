@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureBotGuard;
 use App\Http\Middleware\EnsureNotInstalled;
 use App\Http\Middleware\EnsurePublicRegistrationEnabled;
 use App\Http\Middleware\EnsureRecentPasswordConfirmation;
+use App\Http\Middleware\ExportsList;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SecureHeaders;
 use App\Http\Middleware\SetLocale;
@@ -44,6 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnforceAbsoluteSessionLifetime::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            ExportsList::class,
         ]);
 
         $middleware->alias([

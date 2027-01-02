@@ -14,6 +14,7 @@ class GoodsReceiving extends Model
         'supplier_id',
         'warehouse_id',
         'document_number',
+        'supplier_invoice',
         'notes',
         'received_by',
         'received_at',

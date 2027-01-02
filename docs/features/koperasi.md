@@ -106,6 +106,7 @@ nama simpanan hanya bisa dipindahkan ke pegawai lain.
 - **Aturan terpisah** per jenis (`FinancingSettings::KEYS`, tombol Aturan di masing-masing menu) dan dipakai di formulir cetak.
 - Identitas koperasi di formulir **tidak diisi ulang**: nama/alamat/kota dari Profil Toko (`store_name`, `store_address`,
   `store_city`); nama Ketua & Kepala Unit Usaha dari SK Pengurus yang berlaku (`BoardService::currentHolder`).
+- Dokumen pendukung (`financing_documents`) melekat per pembiayaan: beberapa berkas per jenis (bawaan KK, KTP, Surat Keterangan, Dokumen Lainnya; daftar bisa diubah). Berkas di disk `financing` (`FINANCING_DOCUMENTS_PATH`, di luar OneDrive) dan otomatis disalin ke disk `financing_backup` (`FINANCING_BACKUP_PATH`): `<dana|barang>/<nomor pembiayaan>/<jenis>-<id>.<ext>`.
 - Alur & otorisasi: pengajuan (`financing-create`) → diperiksa Divisi Pembiayaan (`financing-check`) → direview Kepala
   Unit Usaha (`financing-review`) → disetujui Ketua (`financing-approve`) → dicairkan Bendahara (`financing-disburse`,
   membuat jadwal cicilan mulai bulan berikutnya). Bisa ditolak dengan alasan sebelum cair.
@@ -141,6 +142,7 @@ nama simpanan hanya bisa dipindahkan ke pegawai lain.
 - Kasir (POS): **Tunai**, **QRIS** (`qris_manual`, langsung lunas, kasir cek dana masuk; QRIS gateway tetap dipakai bila
   Midtrans/Xendit aktif), **Transfer** (muncul bila ada Rekening Bank aktif), **Kartu Debit/Kredit** (`card`, langsung lunas),
   **Potong Gaji** (`potong_gaji`, pelanggan wajib pegawai → piutang `source=potong_gaji`, jatuh tempo akhir bulan).
+- Akuntansi kantin: penjualan kantin bukan omzet toko. Jurnalnya uang muka (21112), lalu dibagi ke komisi koperasi (43101) dan hutang ke ibu kantin (21104). Halaman **Rekap Kantin** menampilkan histori per hari dengan tombol **Buat invoice** dan **Bayar**; satu tanggal hanya bisa masuk satu invoice. Kasir boleh membayar (`kantin-pay`); bayar tunai tercatat sebagai kas keluar laci kasir.
 - Kantin: pesanan yang sudah diterima punya tombol **Bayar** dengan cara bayar yang sama (Potong Gaji memilih pegawai).
 - `PayrollReceivableService::allocate()` dijalankan setelah impor Angsuran & Potongan: total Potong Gaji Koperasi pegawai
   melunasi piutang potong gaji terlama lebih dulu (berbasis selisih, aman diulang).

@@ -5,8 +5,11 @@ namespace App\Services;
 use App\Models\GoodsReceiving;
 use App\Models\GoodsReceivingItem;
 use App\Models\Payable;
+use App\Models\Product;
+use App\Models\ProductBatch;
 use App\Models\ProductWarehouse;
 use App\Models\PurchaseOrder;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Database\QueryException;
@@ -19,26 +22,23 @@ class GoodsReceivingService
     public function __construct(
         private readonly StockMutationService $stockMutationService,
         private readonly AuditLogService $auditLogService,
-        private readonly OutletAccessService $outletAccessService
+        private readonly OutletAccessService $outletAccessService,
+        private readonly BatchService $batches,
     ) {}
 
-    public function generateDocumentNumber(): string
+    /** <pemasok>.<tgl terima yymmdd>.<urut PO>-<tahun PO>, mis. IDGR.270115.003-27. */
+    private function lotBase(PurchaseOrder $order, GoodsReceiving $receiving): string
     {
-        $prefix = 'GR-'.now()->format('Ymd').'-';
-        $last = GoodsReceiving::where('document_number', 'like', $prefix.'%')
-            ->orderByDesc('document_number')
-            ->value('document_number');
+        $po = preg_match('#^PO-(\d+)/.+/(\d{2})$#', $order->document_number, $m) ? "{$m[1]}-{$m[2]}" : Str::limit($order->document_number, 40, '');
 
-        $next = $last ? (int) Str::afterLast($last, '-') + 1 : 1;
-
-        return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        return ($order->supplier?->code ?: Supplier::NO_SUPPLIER).'.'.$receiving->received_at->format('ymd').'.'.$po;
     }
 
-    public function receive(PurchaseOrder $order, array $items, ?string $notes, int $userId): GoodsReceiving
+    public function receive(PurchaseOrder $order, array $items, ?string $notes, int $userId, ?string $supplierInvoice = null): GoodsReceiving
     {
         // ponytail: retry only on document_number unique collisions (concurrent receipts pick the same next number)
-        return retry(3, function () use ($order, $items, $notes, $userId) {
-            return DB::transaction(function () use ($order, $items, $notes, $userId) {
+        return retry(3, function () use ($order, $items, $notes, $userId, $supplierInvoice) {
+            return DB::transaction(function () use ($order, $items, $notes, $userId, $supplierInvoice) {
                 // ponytail: lock the order + its items so concurrent receipts cannot double-consume the same PO item
                 $order = PurchaseOrder::with('items')->whereKey($order->id)->lockForUpdate()->firstOrFail();
                 $user = User::findOrFail($userId);
@@ -55,7 +55,8 @@ class GoodsReceivingService
                     'purchase_order_id' => $order->id,
                     'supplier_id' => $order->supplier_id,
                     'warehouse_id' => $order->warehouse_id,
-                    'document_number' => $this->generateDocumentNumber(),
+                    'document_number' => DocumentNumber::forSupplier('goods_receivings', 'GR-', $order->supplier_id),
+                    'supplier_invoice' => $supplierInvoice,
                     'notes' => $notes,
                     'received_by' => $userId,
                     'received_at' => now(),
@@ -77,17 +78,24 @@ class GoodsReceivingService
                         ]);
                     }
 
-                    GoodsReceivingItem::create([
+                    // Satu baris penerimaan = satu lot: satu harga beli, satu tanggal kedaluwarsa.
+                    $product = Product::whereKey($poItem->product_id)->lockForUpdate()->firstOrFail();
+                    $unitPrice = round((float) ($item['unit_price'] ?? $poItem->unit_price), 2);
+                    $expiredAt = ($item['expired_at'] ?? null) ?: null;
+                    $line = GoodsReceivingItem::create([
                         'goods_receiving_id' => $receiving->id,
                         'purchase_order_item_id' => $poItem->id,
                         'product_id' => $poItem->product_id,
                         'qty_received' => $qtyReceived,
+                        'unit_price' => $unitPrice,
+                        'lot_number' => $this->batches->lotNumber($product->id, ($item['batch_number'] ?? null) ?: $this->lotBase($order, $receiving)),
+                        'expired_at' => $expiredAt,
                         'notes' => $item['notes'] ?? null,
                     ]);
 
                     $poItem->increment('qty_received', $qtyReceived);
 
-                    $product = $poItem->product;
+                    $this->batches->closeOldStock($product);
                     $stockBefore = (int) $product->stock;
                     // Increment legacy stock
                     $product->increment('stock', $qtyReceived);
@@ -99,10 +107,14 @@ class GoodsReceivingService
                         )->increment('stock', $qtyReceived);
                     }
 
-                    // Create batch record
-                    if ((! empty($item['batch_number']) || ! empty($item['expired_at'])) && $order->warehouse_id) {
-                        app(BatchService::class)->add($product->id, $order->warehouse_id, $qtyReceived, $item['expired_at'] ?? null, $item['batch_number'] ?? null);
+                    if ($order->warehouse_id && ! $product->is_kantin) {
+                        ProductBatch::create([
+                            'product_id' => $product->id, 'warehouse_id' => $order->warehouse_id, 'batch_number' => $line->lot_number,
+                            'expired_at' => $expiredAt, 'received_at' => today(), 'stock' => $qtyReceived,
+                            'unit_cost' => $product->consignor_id ? null : $unitPrice, 'goods_receiving_item_id' => $line->id,
+                        ]);
                     }
+                    $this->batches->setLatestPrice($product, $unitPrice);
 
                     $this->stockMutationService->recordPurchaseInbound(
                         product: $product,
@@ -155,26 +167,35 @@ class GoodsReceivingService
         $order->update($updates);
     }
 
+    /** Satu PO satu hutang: penerimaan berikutnya menambah nilainya, pembayaran yang sudah ada tetap utuh. */
     private function createOrUpdatePayable(PurchaseOrder $order, GoodsReceiving $receiving, int $userId): void
     {
-        $total = $receiving->items()->sum(\DB::raw('qty_received * (SELECT unit_price FROM purchase_order_items WHERE id = goods_receiving_items.purchase_order_item_id)'));
-
+        $total = $receiving->items()->get()->sum(fn ($i) => $i->qty_received * $i->price());
         if ($total <= 0) {
-            $total = $order->items()->sum(\DB::raw('qty_ordered * unit_price'));
+            return;
         }
 
-        $payable = Payable::updateOrCreate(
-            ['purchase_order_id' => $order->id],
-            [
-                'supplier_id' => $order->supplier_id,
-                'document_number' => $receiving->document_number,
-                'total' => $total,
-                'paid' => 0,
-                'due_date' => now()->addDays(30),
-                'status' => 'unpaid',
-                'note' => 'Otomatis dari penerimaan PO '.$order->document_number,
-            ]
-        );
+        $invoiceNote = $receiving->supplier_invoice ? ' · Nota '.$receiving->supplier_invoice : '';
+        $payable = Payable::where('purchase_order_id', $order->id)->lockForUpdate()->first();
+        if ($payable) {
+            $payable->total += $total;
+            $payable->note = trim($payable->note.$invoiceNote);
+            $payable->status = $payable->paid <= 0 ? 'unpaid' : ($payable->paid >= $payable->total ? 'paid' : 'partial');
+            $payable->save();
+
+            return;
+        }
+
+        $payable = Payable::create([
+            'purchase_order_id' => $order->id,
+            'supplier_id' => $order->supplier_id,
+            'document_number' => $receiving->document_number,
+            'total' => $total,
+            'paid' => 0,
+            'due_date' => now()->addDays(30),
+            'status' => 'unpaid',
+            'note' => 'Otomatis dari penerimaan PO '.$order->document_number.$invoiceNote,
+        ]);
 
         if ($payable->wasRecentlyCreated) {
             $this->auditLogService->log(

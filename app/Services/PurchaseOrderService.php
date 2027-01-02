@@ -4,10 +4,11 @@ namespace App\Services;
 
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class PurchaseOrderService
 {
@@ -16,16 +17,24 @@ class PurchaseOrderService
         private readonly OutletAccessService $outletAccessService
     ) {}
 
-    public function generateDocumentNumber(): string
+    /** Divisi pembuat PO (3 huruf di nomor PO). */
+    public const DIVISIONS = ['KSR' => 'Kasir / Toko', 'KTN' => 'Kantin', 'KUU' => 'Kepala Unit Usaha', 'BDH' => 'Bendahara'];
+
+    public const DEFAULT_DIVISION = 'KSR';
+
+    /** Bagian nomor PO yang tidak bergantung pemasok & divisi: urut (mulai 001 tiap tahun) dan bulan/tahun. */
+    public function numberParts(): array
     {
-        $prefix = 'PO-'.now()->format('Ymd').'-';
-        $last = PurchaseOrder::where('document_number', 'like', $prefix.'%')
-            ->orderByDesc('document_number')
-            ->value('document_number');
+        return ['sequence' => DocumentNumber::next('purchase_orders', 'PO-'), 'period' => DocumentNumber::period()];
+    }
 
-        $next = $last ? (int) Str::afterLast($last, '-') + 1 : 1;
+    /** PO-<urut>/<pemasok>/<divisi>/<bulan romawi>/<tahun>, mis. PO-003/IDGR/KSR/I/27. */
+    public function generateDocumentNumber(?int $supplierId = null, ?string $division = null): string
+    {
+        $parts = $this->numberParts();
+        $supplier = $supplierId ? Supplier::whereKey($supplierId)->value('code') : null;
 
-        return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        return "PO-{$parts['sequence']}/".($supplier ?: Supplier::NO_SUPPLIER).'/'.($division ?: self::DEFAULT_DIVISION)."/{$parts['period']}";
     }
 
     public function createOrder(array $data, array $items, int $userId): PurchaseOrder
@@ -37,11 +46,12 @@ class PurchaseOrderService
             abort_unless($this->outletAccessService->canUseWarehouse($user, $warehouse), 403);
         }
 
-        return DB::transaction(function () use ($data, $items, $userId) {
+        // Nomor urut bisa bentrok bila dua PO disimpan bersamaan: ambil nomor berikutnya lalu coba lagi.
+        return retry(3, fn () => DB::transaction(function () use ($data, $items, $userId) {
             $order = PurchaseOrder::create([
                 'supplier_id' => $data['supplier_id'] ?? null,
                 'warehouse_id' => $data['warehouse_id'] ?? null,
-                'document_number' => $data['document_number'] ?? $this->generateDocumentNumber(),
+                'document_number' => ($data['document_number'] ?? null) ?: $this->generateDocumentNumber($data['supplier_id'] ?? null, $data['division'] ?? null),
                 'status' => 'draft',
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $userId,
@@ -72,7 +82,7 @@ class PurchaseOrderService
             );
 
             return $order;
-        });
+        }), 0, fn ($e) => $e instanceof UniqueConstraintViolationException && empty($data['document_number']));
     }
 
     public function placeOrder(PurchaseOrder $order): void

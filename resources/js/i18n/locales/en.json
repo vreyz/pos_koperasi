@@ -250,7 +250,9 @@
             "shop": "Store & Canteen",
             "stock": "Goods & Stock",
             "purchasing": "Purchasing & Consignment",
-            "cooperative": "Members & Financing",
+            "cooperative": "Cooperative Members",
+            "savingsShu": "Member Savings & SHU",
+            "financing": "Member Financing / Loans",
             "accounting": "Accounting & Reports",
             "promo": "Promos & Messages",
             "settings": "Settings"
@@ -310,7 +312,7 @@
             "deductions": "Payroll Deductions",
             "menuSettings": "Menu Visibility",
             "savings": "Member Savings",
-            "shu": "Profit Sharing (SHU)"
+            "shu": "SHU Calculation"
         },
         "menu": {
             "overview": "Overview",
@@ -450,12 +452,11 @@
         "village": "Village",
         "member": "Member",
         "loyaltyPoints": "Loyalty Points",
-        "loyaltyTier": "Member Tier",
+        "loyaltyTier": "Member Category",
         "tiers": {
-            "regular": "Regular",
-            "silver": "Silver",
-            "gold": "Gold",
-            "platinum": "Platinum"
+            "anggota": "Cooperative Member",
+            "pegawai": "Non-member Employee",
+            "umum": "Non-member (General)"
         },
         "history": "Transaction History",
         "segments": "Segments"
@@ -777,11 +778,10 @@
             "pointsPerRupiah": "Points per Rp 1,000",
             "pointsToRupiah": "Points Value",
             "tiers": {
-                "title": "Member Tiers",
-                "regular": "Regular",
-                "silver": "Silver",
-                "gold": "Gold",
-                "platinum": "Platinum"
+                "title": "Member Category",
+                "anggota": "Cooperative Member",
+            "pegawai": "Non-member Employee",
+            "umum": "Non-member (General)"
             }
         },
         "target": {

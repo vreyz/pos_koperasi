@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { IconArrowsSort, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
+import { IconArrowsSort, IconDownload, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
+import { downloadTables } from "@/Utils/downloadTable";
 import { inputBase, td, th } from "@/Components/Cooperative/ui";
 
 /**
@@ -12,6 +13,9 @@ import { inputBase, td, th } from "@/Components/Cooperative/ui";
  * onRowClick / isSelected: baris bisa diklik (mis. memilih SK) dan ditandai terpilih.
  * onFilter(keys | null): dipanggil dengan rowKey baris yang lolos saringan (null = tanpa saringan) — pakai
  *   useFilteredRows() supaya kartu ringkasan di atas tabel ikut saringan.
+ *
+ * exportAs: [[judul, (row) => nilai], ...] pada kolom yang isinya gabungan (mis. nama + NIP) supaya terpisah di Excel.
+ * download: nama berkas unduhan, atau false bila halamannya punya tombol unduh sendiri.
  *
  * Saringan angka menerima: 0, >0, >=100000, <50000, =100000, 100000-500000, kosong.
  */
@@ -62,7 +66,7 @@ export function useFilteredRows(rows, rowKey) {
     return { shown, filtered: keys !== null, onFilter };
 }
 
-export default function SortableTable({ columns, rows, rowKey, initialSort, initialFilters = {}, emptyText = "Tidak ada data.", footer, onRowClick, isSelected, onFilter }) {
+export default function SortableTable({ columns, rows, rowKey, initialSort, initialFilters = {}, emptyText = "Tidak ada data.", footer, onRowClick, isSelected, onFilter, download }) {
     const [sorts, setSorts] = useState(() => {
         const initial = initialSort || { key: columns[0].key, dir: "asc" };
         return Array.isArray(initial) ? initial : [initial];
@@ -112,6 +116,14 @@ export default function SortableTable({ columns, rows, rowKey, initialSort, init
     useEffect(() => {
         onFilter?.(hasFilters ? filtered.map((r) => String(rowKey(r))) : null);
     });
+    // Unduhan = baris yang lolos saringan, dengan urutan yang sama seperti di layar.
+    const exportTable = () => {
+        const cells = columns
+            .filter((c) => c.label || c.exportAs)
+            .flatMap((c) => c.exportAs || [[c.label, (row) => (c.filter === "select" && c.options ? c.options.find((o) => String(o.value) === String(c.value(row)))?.label ?? c.value(row) : c.value(row))]]);
+        const title = document.title.split(" - ")[0];
+        downloadTables(download || title, [{ title, headings: cells.map(([head]) => head), rows: visible.map((row) => cells.map(([, value]) => value(row) ?? "")) }]);
+    };
     const label = (key) => columns.find((c) => c.key === key)?.label ?? key;
 
     return (
@@ -198,6 +210,7 @@ export default function SortableTable({ columns, rows, rowKey, initialSort, init
                     <span className="hidden sm:inline"> · Shift+klik judul kolom untuk menambah urutan</span>
                 </span>
                 <span className="flex gap-3">
+                    {download !== false && visible.length > 0 && <button type="button" className="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-300" onClick={exportTable}><IconDownload size={14} /> Unduh Excel ({visible.length} baris)</button>}
                     {sorts.length > 1 && <button type="button" className="text-primary-600 hover:underline dark:text-primary-300" onClick={() => setSorts([sorts[0]])}>Urut 1 kolom saja</button>}
                     {hasFilters && <button type="button" className="text-primary-600 hover:underline dark:text-primary-300" onClick={() => setFilters({})}>Hapus semua saringan</button>}
                 </span>

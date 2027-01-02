@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Cooperative\FinancingDocumentBackup;
 use Illuminate\Database\Eloquent\Model;
 
 class Financing extends Model
@@ -57,9 +58,20 @@ class Financing extends Model
         'rejected_recorded_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        // Nomor berubah: folder cadangan dokumennya ikut pindah.
+        static::updated(fn (self $f) => $f->wasChanged('number') ? app(FinancingDocumentBackup::class)->sync($f) : null);
+    }
+
     public function customer()
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function documents()
+    {
+        return $this->hasMany(FinancingDocument::class)->orderBy('id');
     }
 
     public function installments()

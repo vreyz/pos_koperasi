@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class StockOpname extends Model
 {
@@ -12,6 +13,7 @@ class StockOpname extends Model
     protected $fillable = [
         'code',
         'warehouse_id',
+        'count_at',
         'status',
         'notes',
         'created_by',
@@ -24,7 +26,17 @@ class StockOpname extends Model
         'created_by' => 'integer',
         'finalized_by' => 'integer',
         'finalized_at' => 'datetime',
+        'count_at' => 'datetime',
     ];
+
+    public static function newCode(): string
+    {
+        do {
+            $code = 'SO-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
+        } while (static::where('code', $code)->exists());
+
+        return $code;
+    }
 
     public function items()
     {

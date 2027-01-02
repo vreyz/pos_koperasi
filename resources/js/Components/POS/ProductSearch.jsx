@@ -102,7 +102,7 @@ export default function ProductSearch({ index, onPick, onUnknown, inputRef, onMo
                                     {choice.unit && ` (${choice.unit.code})`}
                                 </span>
                                 {!choice.product.is_kantin && <span className="shrink-0 text-xs text-slate-500">stok {choice.product.stock}</span>}
-                                <span className="w-24 shrink-0 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{rupiah(choice.price)}</span>
+                                <span className="w-24 shrink-0 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{choice.product.open_price ? "Isi harga" : rupiah(choice.price)}</span>
                             </button>
                         </li>
                     ))}

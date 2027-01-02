@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Head, useForm, usePage, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortSelect } from "@/Components/Dashboard/Sort";
 import { IconBuildingStore, IconPencil, IconTrash, IconPlus } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import { useAuthorization } from "@/Utils/authorization";
@@ -10,8 +11,9 @@ export default function SuppliersIndex({ suppliers = [] }) {
     const { can } = useAuthorization();
     const [editing, setEditing] = useState(null);
     const canManageSuppliers = can("suppliers-access");
-    const { data, setData, post, put, delete: destroy, processing, reset } = useForm({
+    const { data, setData, post, put, delete: destroy, processing, reset, errors } = useForm({
         name: "",
+        code: "",
         phone: "",
         email: "",
         address: "",
@@ -26,6 +28,7 @@ export default function SuppliersIndex({ suppliers = [] }) {
         setEditing(supplier.id);
         setData({
             name: supplier.name || "",
+            code: supplier.code || "",
             phone: supplier.phone || "",
             email: supplier.email || "",
             address: supplier.address || "",
@@ -69,6 +72,8 @@ export default function SuppliersIndex({ suppliers = [] }) {
                             Data pemasok untuk pencatatan hutang.
                         </p>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                    <SortSelect options={[["name", "Nama"], ["created_at", "Tanggal dibuat"]]} />
                     {canManageSuppliers && (
                         <button
                             onClick={cancel}
@@ -78,12 +83,13 @@ export default function SuppliersIndex({ suppliers = [] }) {
                             Tambah Supplier
                         </button>
                     )}
+                    </div>
                 </div>
 
                 {canManageSuppliers && (
                     <form
                         onSubmit={submit}
-                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3"
+                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-5 gap-3"
                     >
                     <div className="md:col-span-1">
                         <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -95,6 +101,21 @@ export default function SuppliersIndex({ suppliers = [] }) {
                             onChange={(e) => setData("name", e.target.value)}
                             required
                         />
+                    </div>
+                    <div>
+                        <label htmlFor="supplier-code" className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                            Kode (4 huruf)
+                        </label>
+                        <input
+                            id="supplier-code"
+                            className="w-full h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm uppercase"
+                            value={data.code}
+                            maxLength={4}
+                            placeholder="Otomatis"
+                            onChange={(e) => setData("code", e.target.value.toUpperCase())}
+                        />
+                        <p className="mt-1 text-xs text-slate-500">Dipakai di nomor PO dan lot.</p>
+                        {errors.code && <p className="text-xs text-danger-500">{errors.code}</p>}
                     </div>
                     <div>
                         <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -128,7 +149,7 @@ export default function SuppliersIndex({ suppliers = [] }) {
                             onChange={(e) => setData("address", e.target.value)}
                         />
                     </div>
-                    <div className="md:col-span-4 flex gap-2">
+                    <div className="md:col-span-5 flex gap-2">
                         <button
                             type="submit"
                             disabled={processing}
@@ -158,7 +179,7 @@ export default function SuppliersIndex({ suppliers = [] }) {
                             >
                                 <div>
                                     <p className="text-sm font-semibold text-slate-800 dark:text-white">
-                                        {sup.name}
+                                        {sup.name} <span className="ml-1 font-mono text-xs text-slate-500">{sup.code}</span>
                                     </p>
                                     <p className="text-xs text-slate-500">
                                         {sup.phone || "-"} • {sup.email || "-"}

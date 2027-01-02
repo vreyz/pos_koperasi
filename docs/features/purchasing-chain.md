@@ -11,7 +11,10 @@ Modul pembelian formal dari supplier: Purchase Order, Goods Receiving, dan Suppl
 ### Purchase Order (PO)
 - Buat PO dengan pilih supplier + item produk
 - Qty dan harga beli per item
-- Auto-generate nomor dokumen (`PO-YYYYmmdd-XXXX`)
+- Nomor otomatis `PO-<urut 3 digit>/<kode pemasok>/<divisi>/<bulan romawi>/<tahun>`, mis. `PO-003/IDGR/KSR/I/27`; urut mulai 001 tiap tahun, bisa diganti
+- **Cetak PO** di halaman detail PO: lembar A4 untuk pemasok; penanda tangan dipilih dari pengurus (SK) dan kasir (`App\Services\Cooperative\Signers`)
+- Nomor lain memakai pola yang sama (`App\Services\DocumentNumber`): penerimaan `GR-001/IDGR/I/27`, retur pemasok `RB-001/IDGR/I/27`, nota penjualan `00001/KSR/I/27`. Nomor lama tidak diubah. Barang tanpa barcode mendapat SKU 4 angka berikutnya
+- Nomor nota dari pemasok dicatat di Terima Barang (`goods_receivings.supplier_invoice`) dan ikut ke catatan hutang
 - Status lifecycle: `draft` → `ordered` → `partial_received` / `completed` → `cancelled`
 - Filter by status, supplier, nomor dokumen
 
@@ -19,9 +22,11 @@ Modul pembelian formal dari supplier: Purchase Order, Goods Receiving, dan Suppl
 - Terima barang dari PO (full atau partial)
 - Qty diterima per item, catatan selisih
 - Auto-update status PO (partial/completed)
-- Input **batch number** + **expired date** per item (untuk batch tracking)
+- Satu baris penerimaan = satu **lot**: satu harga beli + satu kedaluwarsa. Nomor lot otomatis `<pemasok>.<yymmdd>.<urut PO>-<tahun>` (`-B`, `-C` bila kedaluwarsanya beda)
+- Penjualan memotong lot FIFO (`BatchService`); HPP = harga beli lot yang terpotong (`transaction_details.stock_cost`)
+- Stok sebelum ada lot dikunci menjadi lot `STOK-LAMA` dengan harga beli lama saat penerimaan pertama
 - Increment stok di warehouse tujuan (dari PO)
-- Auto-create payable (30 days due date)
+- Auto-create payable (30 days due date); penerimaan berikutnya dari PO yang sama menambah nilainya
 
 ### Supplier Return
 - Retur barang ke supplier dari GR
@@ -78,6 +83,6 @@ Modul pembelian formal dari supplier: Purchase Order, Goods Receiving, dan Suppl
 - `goods_receivings` → `goods_receiving_items` → increment stok + stock mutation
 - `supplier_returns` → `supplier_return_items` → decrement stok + stock mutation
 - `payables` auto-created dari GR dengan due_date = 30 hari
-- `product_batches` auto-created dari GR jika batch_number diisi
+- `product_batches` auto-created dari setiap baris GR
 - `warehouse_id` di PO → diturunkan ke GR
 - Audit log untuk setiap transisi status

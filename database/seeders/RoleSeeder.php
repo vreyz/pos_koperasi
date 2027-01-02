@@ -22,16 +22,21 @@ class RoleSeeder extends Seeder
         'accounting-access', 'reports-access', 'profits-access', 'audit-logs-access',
     ];
 
+    /** Urusan toko, kantin, dan pembelian: dipegang Kepala Unit Usaha dan juga Kasir (tanpa pembiayaan, simpanan, SHU, akuntansi). */
+    private const STORE = [
+        'dashboard-access', 'categories-%', 'products-%', 'product-expiry-edit', 'units-%', 'warehouses-%', 'price-lists-%',
+        'pricing-rules-%', 'discounts-approve', 'stock-%', 'purchase-orders-%', 'goods-receivings-%', 'supplier-returns-%',
+        'suppliers-access', 'payables-access', 'consignments-move', 'kantin-manage', 'transactions-view', 'transactions-confirm-payment',
+        'sales-returns-%', 'cashier-shifts-access', 'cashier-shifts-force-close', 'receivables-%', 'customers-%', 'customer-%', 'crm-%',
+        'dine-%', 'reports-access', 'profits-access',
+    ];
+
     /** Role => pola nama hak akses (% = semua yang berawalan sama). */
     public const ROLES = [
         'super-admin' => ['%'],
         'Ketua' => [...self::VIEW, 'financing-approve'],
         'Kepala Unit Usaha' => [
-            'dashboard-access', 'categories-%', 'products-%', 'product-expiry-edit', 'units-%', 'warehouses-%', 'price-lists-%',
-            'pricing-rules-%', 'discounts-approve', 'stock-%', 'purchase-orders-%', 'goods-receivings-%', 'supplier-returns-%',
-            'suppliers-access', 'payables-access', 'consignments-move', 'kantin-manage', 'transactions-view', 'transactions-confirm-payment',
-            'sales-returns-%', 'cashier-shifts-access', 'cashier-shifts-force-close', 'receivables-%', 'customers-%', 'customer-%', 'crm-%',
-            'dine-%', 'reports-access', 'profits-access', 'financing-access', 'financing-review',
+            ...self::STORE, 'financing-access', 'financing-review',
         ],
         'Bendahara' => [
             'dashboard-access', 'accounting-%', 'reports-access', 'profits-access', 'payables-%', 'suppliers-access', 'consignments-pay',
@@ -42,9 +47,8 @@ class RoleSeeder extends Seeder
         // Petugas juga mencatat persetujuan atasan (atas nama penanda tangan), jadi memegang semua tahap pembiayaan.
         'Petugas Pembiayaan' => ['dashboard-access', 'employees-%', 'savings-%', 'deductions-%', 'financing-%', 'board-%', 'shu-access'],
         'cashier' => [
-            'dashboard-access', 'transactions-access', 'pos-access', 'cashier-shifts-access', 'cashier-shifts-open', 'cashier-shifts-close',
-            'customers-access', 'customers-create', 'receivables-access', 'receivables-pay', 'payables-access', 'payables-pay', 'suppliers-access',
-            'dine-orders-access', 'dine-orders-process', 'product-expiry-edit', 'consignments-move',
+            ...self::STORE, 'transactions-access', 'pos-access', 'cashier-shifts-access', 'cashier-shifts-open', 'cashier-shifts-close',
+            'payables-pay', 'consignments-pay', 'kantin-pay',
         ],
         'Pengawas' => self::VIEW,
     ];

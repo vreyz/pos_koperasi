@@ -1,5 +1,6 @@
 import React from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { SortLink, useRowSort } from "@/Components/Dashboard/Sort";
 import { Head, Link } from "@inertiajs/react";
 import Table from "@/Components/Dashboard/Table";
 import {
@@ -23,7 +24,10 @@ const formatDateTime = (value) =>
           }).format(new Date(value))
         : "-";
 
+const price = (item) => Number(item.unit_price ?? item.purchase_order_item?.unit_price ?? 0);
+
 export default function Show({ receiving }) {
+    const sort = useRowSort();
     return (
         <>
             <Head title={receiving.document_number} />
@@ -62,17 +66,19 @@ export default function Show({ receiving }) {
                     <Table>
                         <Table.Thead>
                             <tr>
-                                <Table.Th>Produk</Table.Th>
-                                <Table.Th>Qty Diterima</Table.Th>
-                                <Table.Th>Harga Satuan</Table.Th>
-                                <Table.Th>Subtotal</Table.Th>
-                                <Table.Th>Catatan</Table.Th>
+                                <Table.Th><SortLink by="product.title" on={sort} table="items">Produk</SortLink></Table.Th>
+                                <Table.Th><SortLink by="lot_number" on={sort} table="items">Lot</SortLink></Table.Th>
+                                <Table.Th><SortLink by="expired_at" on={sort} table="items">Kedaluwarsa</SortLink></Table.Th>
+                                <Table.Th><SortLink by="qty_received" on={sort} table="items">Qty Diterima</SortLink></Table.Th>
+                                <Table.Th><SortLink by="price" on={sort} table="items">Harga Satuan</SortLink></Table.Th>
+                                <Table.Th><SortLink by="subtotal" on={sort} table="items">Subtotal</SortLink></Table.Th>
+                                <Table.Th><SortLink by="notes" on={sort} table="items">Catatan</SortLink></Table.Th>
                             </tr>
                         </Table.Thead>
                         <Table.Tbody>
                             {receiving.items.length > 0 ? (
-                                receiving.items.map((item) => {
-                                    const unitPrice = item.purchase_order_item?.unit_price || 0;
+                                sort.rows("items", receiving.items, { price, subtotal: (r) => r.qty_received * price(r) }).map((item) => {
+                                    const unitPrice = price(item);
                                     return (
                                         <tr key={item.id} className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                             <Table.Td>
@@ -81,6 +87,8 @@ export default function Show({ receiving }) {
                                                 </p>
                                                 <p className="text-xs text-slate-500">{item.product?.sku || "-"}</p>
                                             </Table.Td>
+                                            <Table.Td className="whitespace-nowrap font-mono text-xs">{item.lot_number || "-"}</Table.Td>
+                                            <Table.Td>{item.expired_at ? item.expired_at.slice(0, 10).split("-").reverse().join("/") : "-"}</Table.Td>
                                             <Table.Td className="font-semibold">{item.qty_received}</Table.Td>
                                             <Table.Td>{formatCurrency(unitPrice)}</Table.Td>
                                             <Table.Td className="font-semibold">{formatCurrency(item.qty_received * unitPrice)}</Table.Td>
@@ -89,7 +97,7 @@ export default function Show({ receiving }) {
                                     );
                                 })
                             ) : (
-                                <Table.Empty colSpan={5} message={
+                                <Table.Empty colSpan={7} message={
                                     <div className="text-slate-500 dark:text-slate-400">Tidak ada item pada penerimaan ini.</div>
                                 }>
                                     <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
@@ -114,6 +122,10 @@ export default function Show({ receiving }) {
                             <div className="flex justify-between">
                                 <span className="text-slate-500">Dokumen</span>
                                 <span className="font-medium text-slate-800 dark:text-slate-200">{receiving.document_number}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-slate-500">No. nota pemasok</span>
+                                <span className="font-medium text-slate-800 dark:text-slate-200">{receiving.supplier_invoice || "-"}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-slate-500">PO Referensi</span>
