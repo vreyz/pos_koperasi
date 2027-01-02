@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Transaction extends Model
@@ -74,6 +75,28 @@ class Transaction extends Model
         'tax_total' => 'integer',
         'discount_approved_at' => 'datetime',
     ];
+
+    /**
+     * Omzet koperasi dari satu transaksi: nilai yang dibayar pembeli dikurangi bagian ibu kantin
+     * (titipan, bukan pendapatan), jadi dari barang kantin hanya komisinya yang terhitung.
+     * Belanja anggota untuk SHU dan uang di laci tetap memakai grand_total penuh.
+     */
+    public const REVENUE_SQL = '(transactions.grand_total - COALESCE((SELECT SUM(kd.kantin_cost) FROM transaction_details kd WHERE kd.transaction_id = transactions.id), 0))';
+
+    /** Jumlah omzet koperasi dari sebuah query transaksi. */
+    public static function revenueOf($query): int
+    {
+        return (int) (clone $query)->reorder()->toBase()->sum(DB::raw(self::REVENUE_SQL));
+    }
+
+    /** Rincian penjualan kantin (kotor, bagian ibu kantin, komisi) dari sebuah query transaksi. */
+    public static function kantinOf($query): array
+    {
+        $r = DB::table('transaction_details')->whereNotNull('kantin_cost')->whereIn('transaction_id', (clone $query)->reorder()->toBase()->select('transactions.id'))
+            ->selectRaw('COALESCE(SUM(price), 0) as sales, COALESCE(SUM(kantin_cost), 0) as keeper')->first();
+
+        return ['sales' => (int) $r->sales, 'keeper' => (int) $r->keeper, 'commission' => (int) $r->sales - (int) $r->keeper];
+    }
 
     public function details()
     {

@@ -43,13 +43,15 @@ class DashboardController extends Controller
         $totalProducts = Product::count();
         $totalTransactions = $scopeTransactions(Transaction::query())->count();
         $totalCustomers = Customer::count();
-        $totalRevenue = $scopeTransactions(Transaction::query())->sum('grand_total');
+        $totalRevenue = Transaction::revenueOf($scopeTransactions(Transaction::query()));
         $totalProfit = $scopeProfits(Profit::query())->sum('total');
-        $averageOrder = $scopeTransactions(Transaction::query())->avg('grand_total') ?? 0;
+        $averageOrder = $totalTransactions > 0 ? $totalRevenue / $totalTransactions : 0;
         $todayTransactions = $scopeTransactions(Transaction::whereDate('created_at', Carbon::today()))->count();
 
         // New: Today's Sales and Profit
-        $todaySales = $scopeTransactions(Transaction::whereDate('created_at', Carbon::today()))->sum('grand_total');
+        $todaySales = Transaction::revenueOf($scopeTransactions(Transaction::whereDate('created_at', Carbon::today())));
+        $todayKantin = Transaction::kantinOf($scopeTransactions(Transaction::whereDate('created_at', Carbon::today())));
+        $totalKantin = Transaction::kantinOf($scopeTransactions(Transaction::query()));
         $todayProfit = $scopeProfits(Profit::whereDate('created_at', Carbon::today()))->sum('total');
 
         // New: Monthly Target (from settings)
@@ -58,11 +60,12 @@ class DashboardController extends Controller
             $outletAccessService->activeOutlet(request()),
             0
         );
-        $currentMonthSales = $scopeTransactions(Transaction::whereMonth('created_at', Carbon::now()->month)
-            ->whereYear('created_at', Carbon::now()->year))
-            ->sum('grand_total');
+        $currentMonth = $scopeTransactions(Transaction::whereMonth('created_at', Carbon::now()->month)
+            ->whereYear('created_at', Carbon::now()->year));
+        $currentMonthSales = Transaction::revenueOf($currentMonth);
+        $currentMonthKantin = Transaction::kantinOf($currentMonth);
 
-        $revenueTrend = $scopeTransactions(Transaction::selectRaw('DATE(created_at) as date, SUM(grand_total) as total'))
+        $revenueTrend = $scopeTransactions(Transaction::selectRaw('DATE(created_at) as date, SUM('.Transaction::REVENUE_SQL.') as total'))
             ->groupBy('date')
             ->orderBy('date', 'desc')
             ->take(12)
@@ -77,7 +80,7 @@ class DashboardController extends Controller
             ->reverse()
             ->values();
 
-        $topProducts = $scopeDetails(TransactionDetail::select('product_id', DB::raw('SUM(qty) as qty'), DB::raw('SUM(price) as total')))
+        $topProducts = $scopeDetails(TransactionDetail::select('product_id', DB::raw('SUM(qty) as qty'), DB::raw('SUM(price - COALESCE(kantin_cost, 0)) as total')))
             ->with('product:id,title,sku')
             ->groupBy('product_id')
             ->orderByDesc('qty')
@@ -229,6 +232,9 @@ class DashboardController extends Controller
             'averageOrder' => (int) round($averageOrder),
             'todayTransactions' => (int) $todayTransactions,
             'todaySales' => (int) $todaySales,
+            'todayKantin' => $todayKantin,
+            'currentMonthKantin' => $currentMonthKantin,
+            'totalKantin' => $totalKantin,
             'todayProfit' => (int) $todayProfit,
             'monthlyTarget' => (int) $monthlyTarget,
             'currentMonthSales' => (int) $currentMonthSales,

@@ -52,7 +52,7 @@ class ProfitReportController extends Controller
             ? Profit::whereIn('transaction_id', $transactionIds)->sum('total')
             : 0;
 
-        $revenueTotal = (clone $baseQuery)->sum('grand_total');
+        $revenueTotal = Transaction::revenueOf($baseQuery->clone());
 
         $ordersCount = (clone $baseQuery)->count();
 

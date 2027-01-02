@@ -5,12 +5,14 @@ namespace Tests\Feature\Products;
 use App\Models\Cart;
 use App\Models\Category;
 use App\Models\Consignor;
+use App\Models\Customer;
 use App\Models\JournalEntry;
 use App\Models\KantinInvoice;
 use App\Models\Product;
 use App\Models\ProductWarehouse;
 use App\Models\SalesReturn;
 use App\Models\Setting;
+use App\Models\ShuPeriod;
 use App\Models\StockMutation;
 use App\Models\Transaction;
 use App\Models\User;
@@ -19,6 +21,7 @@ use App\Services\Accounting\AutoJournalService;
 use App\Services\Accounting\EventCatalog;
 use App\Services\Accounting\ReportService;
 use App\Services\CashierShiftService;
+use App\Services\Cooperative\ShuCalculator;
 use App\Services\Inventory\KantinProductService;
 use App\Services\Inventory\OpnameAnchorService;
 use App\Services\TransactionMessage;
@@ -160,6 +163,28 @@ class KantinProductTest extends TestCase
         // Hutang ke ibu kantin lunas, hanya komisi yang jadi pendapatan, dan kas keluar tidak dijurnal dua kali.
         $this->assertSame([0, 0, -2000, 0, 2000, 0], array_map(fn ($c) => $this->bal($c), ['21104', '21112', '43101', '41100', '11104', '11101']));
         $this->get(route('accounting.kantin'))->assertInertia(fn (Assert $p) => $p->where('daily.0.invoice.status', 'paid'));
+    }
+
+    public function test_revenue_counts_only_the_kantin_commission_but_keeps_the_gross_sales(): void
+    {
+        $this->user->givePermissionTo(['dashboard-access', 'reports-access', 'profits-access']);
+        $pegawai = Customer::create(['name' => 'Pegawai Contoh', 'no_telp' => '62811', 'address' => '-', 'employee_type' => 'PNS']);
+        $nasi = $this->product('NASI', 0, 0, 10000, ['is_kantin' => true]);
+        $susu = $this->product('SUSU', 9, 2000, 3000);
+        $t = $this->oldSale('2026-12-31 09:00:00', [[$nasi, 2, 10000], [$susu, 1, 3000]]);
+        $t->forceFill(['customer_id' => $pegawai->id])->save();
+        $this->actingAs($this->user);
+
+        $kantin = ['sales' => 20000, 'keeper' => 18000, 'commission' => 2000];
+        $this->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('todaySales', 5000)->where('currentMonthSales', 5000)->where('totalRevenue', 5000)
+            ->where('averageOrder', 5000)->where('revenueTrend.0.total', 5000)->where('todayKantin', $kantin)->where('currentMonthKantin', $kantin)->where('totalKantin', $kantin)->where('recentTransactions.0.total', 23000)->where('topCustomers.0.total', 23000));
+        $this->get(route('reports.sales.index'))->assertInertia(fn (Assert $p) => $p->where('summary.revenue_total', 5000)->where('summary.kantin', $kantin)->where('transactions.data.0.grand_total', 23000));
+        $this->get(route('reports.profits.index'))->assertInertia(fn (Assert $p) => $p->where('summary.revenue_total', 5000));
+        $this->get(route('reports.insights.index'))->assertInertia(fn (Assert $p) => $p->where('summary.revenue_total', 5000)->where('summary.kantin', $kantin)
+            ->where('salesByDay.0.revenue_total', 5000)->where('salesByHour.9.revenue_total', 5000)->where('cashierPerformance.0.revenue_total', 5000)->where('topSellingProducts.0.revenue_total', 2000));
+
+        // Dasar belanja SHU masih nilai penuh sampai diputuskan rapat.
+        $this->assertSame([$pegawai->id => 23000], app(ShuCalculator::class)->purchases(new ShuPeriod(['year' => 2026, 'sales_source' => 'pos'])));
     }
 
     public function test_custom_menu_is_sold_at_the_price_the_cashier_types(): void

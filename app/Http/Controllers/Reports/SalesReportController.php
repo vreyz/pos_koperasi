@@ -54,7 +54,7 @@ class SalesReportController extends Controller
         $totals = (clone $aggregateQuery)
             ->selectRaw('
                 COUNT(*) as orders_count,
-                COALESCE(SUM(grand_total), 0) as revenue_total,
+                COALESCE(SUM('.Transaction::REVENUE_SQL.'), 0) as revenue_total,
                 COALESCE(SUM(discount), 0) as discount_total
             ')
             ->first();
@@ -72,6 +72,7 @@ class SalesReportController extends Controller
         $summary = [
             'orders_count' => (int) ($totals->orders_count ?? 0),
             'revenue_total' => (int) ($totals->revenue_total ?? 0),
+            'kantin' => Transaction::kantinOf($aggregateQuery),
             'discount_total' => (int) ($totals->discount_total ?? 0),
             'items_sold' => (int) $itemsSold,
             'profit_total' => (int) $profitTotal,

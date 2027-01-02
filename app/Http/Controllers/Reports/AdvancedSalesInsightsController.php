@@ -57,7 +57,7 @@ class AdvancedSalesInsightsController extends Controller
         $transactionCount = $transactionIds->count();
 
         $summaryRaw = (clone $transactionQuery)
-            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total, COALESCE(SUM(discount), 0) as manual_discount_total')
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM('.Transaction::REVENUE_SQL.'), 0) as revenue_total, COALESCE(SUM(discount), 0) as manual_discount_total')
             ->first();
 
         $itemsSold = $transactionIds->isNotEmpty()
@@ -91,6 +91,7 @@ class AdvancedSalesInsightsController extends Controller
             'customers' => Customer::select('id', 'name')->orderBy('name')->get(),
             'categories' => Category::select('id', 'name')->orderBy('name')->get(),
             'summary' => [
+                'kantin' => Transaction::kantinOf($transactionQuery),
                 'orders_count' => (int) ($summaryRaw->orders_count ?? 0),
                 'revenue_total' => (int) ($summaryRaw->revenue_total ?? 0),
                 'manual_discount_total' => (int) ($summaryRaw->manual_discount_total ?? 0),
@@ -171,7 +172,7 @@ class AdvancedSalesInsightsController extends Controller
                 c.name as category_name,
                 COALESCE(ws.current_stock, p.stock) as current_stock,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
+                SUM(td.price - COALESCE(td.kantin_cost, 0)) as revenue_total,
                 SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total,
                 MAX(t.created_at) as last_sold_at
             ')
@@ -207,7 +208,7 @@ class AdvancedSalesInsightsController extends Controller
             ->selectRaw('
                 td.product_id,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
+                SUM(td.price - COALESCE(td.kantin_cost, 0)) as revenue_total,
                 SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total,
                 MAX(t.created_at) as last_sold_at
             ')
@@ -271,7 +272,7 @@ class AdvancedSalesInsightsController extends Controller
                 p.title as product_title,
                 c.name as category_name,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
+                SUM(td.price - COALESCE(td.kantin_cost, 0)) as revenue_total,
                 SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total
             ')
             ->joinSub(
@@ -306,7 +307,7 @@ class AdvancedSalesInsightsController extends Controller
                 p.category_id,
                 COALESCE(c.name, \'Tanpa Kategori\') as category_name,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
+                SUM(td.price - COALESCE(td.kantin_cost, 0)) as revenue_total,
                 SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - COALESCE(td.stock_cost, p.buy_price * td.qty)) as profit_total
             ')
             ->joinSub(
@@ -337,7 +338,7 @@ class AdvancedSalesInsightsController extends Controller
         $hourExpression = $this->hourBucketExpression();
 
         $rows = $this->applyTransactionFilters(Transaction::query(), $filters)
-            ->selectRaw("{$hourExpression} as hour_bucket, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total")
+            ->selectRaw("{$hourExpression} as hour_bucket, COUNT(*) as orders_count, COALESCE(SUM(".Transaction::REVENUE_SQL.'), 0) as revenue_total')
             ->groupBy(DB::raw($hourExpression))
             ->orderBy(DB::raw($hourExpression))
             ->get()
@@ -360,7 +361,7 @@ class AdvancedSalesInsightsController extends Controller
     protected function salesByDay(array $filters): array
     {
         return $this->applyTransactionFilters(Transaction::query(), $filters)
-            ->selectRaw('DATE(created_at) as sales_date, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total')
+            ->selectRaw('DATE(created_at) as sales_date, COUNT(*) as orders_count, COALESCE(SUM('.Transaction::REVENUE_SQL.'), 0) as revenue_total')
             ->groupBy(DB::raw('DATE(created_at)'))
             ->orderBy(DB::raw('DATE(created_at)'))
             ->get()
@@ -376,7 +377,7 @@ class AdvancedSalesInsightsController extends Controller
     protected function cashierPerformance(array $filters): array
     {
         $transactionsByCashier = $this->applyTransactionFilters(Transaction::query(), $filters)
-            ->selectRaw('cashier_id, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total')
+            ->selectRaw('cashier_id, COUNT(*) as orders_count, COALESCE(SUM('.Transaction::REVENUE_SQL.'), 0) as revenue_total')
             ->groupBy('cashier_id');
 
         $itemsByCashier = $this->detailMetricsQuery($filters)
@@ -492,7 +493,7 @@ class AdvancedSalesInsightsController extends Controller
             ->selectRaw('
                 td.product_id,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
+                SUM(td.price - COALESCE(td.kantin_cost, 0)) as revenue_total,
                 MAX(t.created_at) as last_sold_at
             ')
             ->groupBy('td.product_id');

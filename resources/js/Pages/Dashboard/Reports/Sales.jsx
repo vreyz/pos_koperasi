@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import KantinRevenue from "@/Components/Dashboard/KantinRevenue";
 import { Head, router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { SortLink } from "@/Components/Dashboard/Sort";
@@ -173,7 +174,7 @@ const Sales = ({ transactions, summary, filters, cashiers, customers, warehouses
         {
             title: "Pendapatan Bersih",
             value: formatCurrency(safeSummary.revenue_total),
-            description: "Total setelah diskon",
+            description: summary?.kantin?.sales ? `Termasuk komisi kantin ${formatCurrency(summary.kantin.commission)} dari penjualan kantin ${formatCurrency(summary.kantin.sales)}` : "Total setelah diskon",
             icon: <IconReceipt2 />,
             gradient: "from-primary-500 to-primary-700",
         },
@@ -246,6 +247,8 @@ const Sales = ({ transactions, summary, filters, cashiers, customers, warehouses
                         <SummaryCard key={card.title} {...card} />
                     ))}
                 </div>
+
+                {summary?.kantin && <KantinRevenue linked={false} rows={[{ label: "Sesuai filter", revenue: safeSummary.revenue_total, kantin: summary.kantin }]} />}
 
                 {/* Filters Panel */}
                 {showFilters && (

@@ -385,7 +385,7 @@ export default function Insights({
                     <SummaryCard
                         title="Pendapatan"
                         value={formatCurrency(summary?.revenue_total ?? 0)}
-                        description={`${summary?.orders_count ?? 0} transaksi`}
+                        description={`${summary?.orders_count ?? 0} transaksi${summary?.kantin?.sales ? `, termasuk komisi kantin ${formatCurrency(summary.kantin.commission)} dari penjualan kantin ${formatCurrency(summary.kantin.sales)}` : ""}`}
                         icon={IconReceipt2}
                         gradient="from-primary-500 to-primary-700"
                     />
@@ -757,7 +757,7 @@ export default function Insights({
                                 <Table.Th><SortLink by="customer_name" on={sort} table="repeat">Pelanggan</SortLink></Table.Th>
                                 <Table.Th><SortLink by="is_loyalty_member" on={sort} table="repeat">Status</SortLink></Table.Th>
                                 <Table.Th className="text-right"><SortLink by="orders_count" on={sort} table="repeat">Transaksi</SortLink></Table.Th>
-                                <Table.Th className="text-right"><SortLink by="revenue_total" on={sort} table="repeat">Omzet</SortLink></Table.Th>
+                                <Table.Th className="text-right"><SortLink by="revenue_total" on={sort} table="repeat">Belanja</SortLink></Table.Th>
                                 <Table.Th className="text-right"><SortLink by="average_basket" on={sort} table="repeat">Avg Basket</SortLink></Table.Th>
                                 <Table.Th><SortLink by="last_purchase_at" on={sort} table="repeat">Last Purchase</SortLink></Table.Th>
                             </tr>

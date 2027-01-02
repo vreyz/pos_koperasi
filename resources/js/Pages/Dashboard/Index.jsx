@@ -3,6 +3,7 @@ import { Head, Link } from "@inertiajs/react";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef } from "react";
 import Chart from "chart.js/auto";
+import KantinRevenue from "@/Components/Dashboard/KantinRevenue";
 import SetupChecklist from "@/Components/Dashboard/SetupChecklist";
 import {
     IconBox,
@@ -200,6 +201,9 @@ export default function Dashboard({
     averageOrder,
     todayTransactions,
     todaySales = 0,
+    todayKantin,
+    currentMonthKantin,
+    totalKantin,
     todayProfit = 0,
     monthlyTarget = 0,
     currentMonthSales = 0,
@@ -346,7 +350,7 @@ export default function Dashboard({
                     <StatCard
                         title="Penjualan Hari Ini"
                         value={formatCurrency(todaySales)}
-                        subtitle="Total penjualan hari ini"
+                        subtitle={todayKantin?.sales ? `Termasuk komisi kantin ${formatCurrency(todayKantin.commission)} dari penjualan kantin ${formatCurrency(todayKantin.sales)}` : "Total penjualan hari ini"}
                         icon={IconCoin}
                         gradient="from-primary-500 to-primary-700"
                     />
@@ -372,6 +376,14 @@ export default function Dashboard({
                         gradient="from-warning-500 to-warning-600"
                     />
                 </div>
+
+                <KantinRevenue
+                    rows={[
+                        { label: "Hari ini", revenue: todaySales, kantin: todayKantin },
+                        { label: "Bulan ini", revenue: currentMonthSales, kantin: currentMonthKantin },
+                        { label: "Semua transaksi", revenue: totalRevenue, kantin: totalKantin },
+                    ]}
+                />
 
                 {/* Secondary Stats */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
