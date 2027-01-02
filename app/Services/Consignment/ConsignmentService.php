@@ -9,7 +9,9 @@ use App\Models\Product;
 use App\Models\ProductWarehouse;
 use App\Services\Accounting\AutoJournalService;
 use App\Services\StockMutationService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -100,6 +102,50 @@ class ConsignmentService
         return $last ? Carbon::parse($last)->addDay()->toDateString() : now()->startOfMonth()->toDateString();
     }
 
+    /**
+     * Ke mana stok titipan berkurang, per barang: terjual (jadi hutang ke penitip) atau ditarik (kembali ke penitip).
+     * `adjust` = selisih lain (stock opname, retur, dsb.), jadi masuk - terjual - ditarik + adjust = stok.
+     *
+     * @return Collection<int, array{consignor_id:int,stock:int,in:int,sold:int,out:int,adjust:int}>
+     */
+    public function flows(?int $consignorId = null): Collection
+    {
+        $moved = DB::table('consignment_movements as m')->join('products as p', fn ($j) => $j->on('p.id', '=', 'm.product_id')->on('p.consignor_id', '=', 'm.consignor_id'))
+            ->groupBy('m.product_id')
+            ->selectRaw("m.product_id, SUM(CASE WHEN m.type = 'in' THEN m.qty ELSE 0 END) as qty_in, SUM(CASE WHEN m.type = 'out' THEN m.qty ELSE 0 END) as qty_out")
+            ->get()->keyBy('product_id');
+        $sold = DB::table('transaction_details as d')->join('products as p', fn ($j) => $j->on('p.id', '=', 'd.product_id')->on('p.consignor_id', '=', 'd.consignor_id'))
+            ->groupBy('d.product_id')->selectRaw('d.product_id, SUM(d.qty * COALESCE(d.conversion_factor, 1)) as qty')->pluck('qty', 'product_id');
+
+        return Product::whereNotNull('consignor_id')->when($consignorId, fn ($q) => $q->where('consignor_id', $consignorId))
+            ->get(['id', 'consignor_id', 'stock'])->mapWithKeys(function ($p) use ($moved, $sold) {
+                $in = (int) ($moved[$p->id]->qty_in ?? 0);
+                $out = (int) ($moved[$p->id]->qty_out ?? 0);
+                $qty = (int) round((float) ($sold[$p->id] ?? 0));
+
+                return [$p->id => ['consignor_id' => (int) $p->consignor_id, 'stock' => (int) $p->stock, 'in' => $in, 'sold' => $qty, 'out' => $out,
+                    'adjust' => (int) $p->stock - ($in - $qty - $out)]];
+            });
+    }
+
+    /** Riwayat stok titipan satu penitip: titip masuk (in), terjual (sold), ditarik (out), penyesuaian (adjust). */
+    public function history(Consignor $consignor, ?string $search = null, ?string $month = null): Builder
+    {
+        $moves = DB::table('consignment_movements')->where('consignor_id', $consignor->id)
+            ->selectRaw('type as kind, id as row_id, product_id, warehouse_id, qty, date as happened_at, note, NULL as sales, NULL as cost');
+        $sales = DB::table('transaction_details as d')->join('transactions as t', 't.id', '=', 'd.transaction_id')->where('d.consignor_id', $consignor->id)
+            ->selectRaw("'sold' as kind, d.id as row_id, d.product_id, t.warehouse_id, d.qty * COALESCE(d.conversion_factor, 1) as qty, t.created_at as happened_at, t.invoice as note, d.price as sales, d.consignment_cost as cost");
+        // Gerakan titip/tarik dan penjualan sudah ada di atas; sisanya opname, retur, penerimaan, dsb.
+        $adjusts = DB::table('stock_mutations')->whereIn('product_id', $consignor->products()->select('id'))
+            ->whereNotIn('reference_type', ['consignment', 'transaction', 'dine_order'])
+            ->selectRaw("'adjust' as kind, id as row_id, product_id, warehouse_id, CASE mutation_type WHEN 'in' THEN qty WHEN 'out' THEN -qty ELSE stock_after - stock_before END as qty, created_at as happened_at, notes as note, NULL as sales, NULL as cost");
+
+        return DB::query()->fromSub($moves->unionAll($sales)->unionAll($adjusts), 'h')
+            ->leftJoin('products as p', 'p.id', '=', 'h.product_id')->leftJoin('warehouses as w', 'w.id', '=', 'h.warehouse_id')
+            ->when($search, fn ($q) => $q->where('p.title', 'like', "%{$search}%"))
+            ->when($month, fn ($q) => $q->whereBetween('h.happened_at', [Carbon::parse($month.'-01')->startOfMonth(), Carbon::parse($month.'-01')->endOfMonth()]));
+    }
+
     /** Ringkasan hutang ke penitip: total bagian penitip dari penjualan − yang sudah dibayar. */
     public function balances(): array
     {
@@ -109,6 +155,7 @@ class ConsignmentService
         $billed = ConsignmentPayment::groupBy('consignor_id')->selectRaw('consignor_id, SUM(total) as t')->pluck('t', 'consignor_id');
         $stock = Product::whereNotNull('consignor_id')->groupBy('consignor_id')
             ->selectRaw('consignor_id, COUNT(*) as items, SUM(stock) as qty, SUM(stock * sell_price) as value')->get()->keyBy('consignor_id');
+        $flows = $this->flows()->groupBy('consignor_id');
         $out = [];
         foreach (Consignor::pluck('id') as $id) {
             $cost = (int) ($owed[$id]->cost ?? 0);
@@ -116,7 +163,7 @@ class ConsignmentService
                 'sales' => (int) ($owed[$id]->sales ?? 0), 'owed' => $cost, 'paid' => (int) ($paid[$id] ?? 0),
                 'unbilled' => $cost - (int) ($billed[$id] ?? 0), 'balance' => $cost - (int) ($paid[$id] ?? 0),
                 'items' => (int) ($stock[$id]->items ?? 0), 'stock' => (int) ($stock[$id]->qty ?? 0), 'stock_value' => (int) ($stock[$id]->value ?? 0),
-            ];
+            ] + collect(['in', 'sold', 'out', 'adjust'])->mapWithKeys(fn ($k) => [$k => (int) ($flows[$id] ?? collect())->sum($k)])->all();
         }
 
         return $out;

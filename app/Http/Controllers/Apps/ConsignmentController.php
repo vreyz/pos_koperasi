@@ -74,15 +74,29 @@ class ConsignmentController extends Controller
             [$from, $to] = [$to, $from];
         }
         $date = now()->toDateString();
+        $filter = $request->validate([
+            'kind' => ['nullable', Rule::in(['in', 'sold', 'out', 'adjust'])],
+            'q' => ['nullable', 'string', 'max:100'],
+            'month' => ['nullable', 'date_format:Y-m'],
+        ]);
+        $history = fn () => $this->service->history($consignor, $filter['q'] ?? null, $filter['month'] ?? null);
+        $flows = $this->service->flows($consignor->id);
 
         return Inertia::render('Dashboard/Consignment/Show', [
             'consignor' => $consignor->load('customer:id,name,nip'),
             'summary' => $this->service->balances()[$consignor->id] ?? null,
             'products' => $consignor->products()->with('warehouses:id,name')->orderBy('title')
                 ->get(['id', 'title', 'barcode', 'buy_price', 'sell_price', 'stock', 'consignor_id'])
-                ->map(fn ($p) => $p->only(['id', 'title', 'barcode', 'buy_price', 'sell_price', 'stock']) + ['warehouses' => $p->warehouses->map(fn ($w) => ['id' => $w->id, 'name' => $w->name, 'stock' => (int) $w->pivot->stock])]),
-            'movements' => $consignor->movements()->with(['product:id,title', 'warehouse:id,name'])->latest('date')->latest('id')->limit(100)->get(),
-            'payments' => $consignor->payments()->orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'date', 'period_from', 'period_to', 'total', 'sales_total', 'status', 'paid_at', 'cash_account']),
+                ->map(fn ($p) => $p->only(['id', 'title', 'barcode', 'buy_price', 'sell_price', 'stock']) + ['flow' => $flows[$p->id], 'warehouses' => $p->warehouses->map(fn ($w) => ['id' => $w->id, 'name' => $w->name, 'stock' => (int) $w->pivot->stock])]),
+            'history' => fn () => $history()->when($filter['kind'] ?? null, fn ($q, $kind) => $q->where('h.kind', $kind))
+                ->orderByDesc('h.happened_at')->orderByDesc('h.row_id')->select(['h.*', 'p.title', 'w.name as warehouse'])
+                ->paginate($this->perPage(50))->withQueryString()
+                ->through(fn ($r) => ['key' => $r->kind.$r->row_id, 'kind' => $r->kind, 'date' => substr((string) $r->happened_at, 0, 10), 'title' => $r->title ?? '(barang dihapus)',
+                    'warehouse' => $r->warehouse, 'note' => $r->note, 'qty' => (float) $r->qty, 'sales' => $r->sales === null ? null : (int) $r->sales, 'cost' => $r->cost === null ? null : (int) $r->cost]),
+            'historyTotals' => fn () => $history()->groupBy('h.kind')->selectRaw('h.kind, SUM(h.qty) as qty')->pluck('qty', 'kind')->map(fn ($q) => (float) $q),
+            'historyFilter' => ['kind' => $filter['kind'] ?? '', 'q' => $filter['q'] ?? '', 'month' => $filter['month'] ?? ''],
+            'payments' => $consignor->payments()->orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'date', 'period_from', 'period_to', 'total', 'sales_total', 'status', 'paid_at', 'cash_account'])
+                ->map(fn ($p) => array_replace($p->toArray(), collect(['date', 'period_from', 'period_to', 'paid_at'])->mapWithKeys(fn ($k) => [$k => $p->{$k}?->toDateString()])->all())),
             'period' => ['from' => $from, 'to' => $to],
             'sales' => $this->service->salesRows($consignor, $from, $to),
             'nextNumber' => DocumentNumber::next('consignment', $date),

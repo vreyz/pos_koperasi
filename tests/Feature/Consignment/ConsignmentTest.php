@@ -16,6 +16,7 @@ use App\Models\Warehouse;
 use App\Services\Accounting\AutoJournalService;
 use App\Services\Accounting\ReportService;
 use App\Services\Consignment\DocumentNumber;
+use App\Services\StockMutationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -81,6 +82,39 @@ class ConsignmentTest extends TestCase
         $this->assertSame(7, (int) $p->fresh()->stock);
         $this->assertSame(7, (int) $p->warehouses()->first()->pivot->stock);
         $this->assertSame(0, JournalEntry::count());
+    }
+
+    public function test_sold_and_withdrawn_stock_are_reported_separately(): void
+    {
+        $user = $this->user();
+        $wh = Warehouse::factory()->create(['name' => 'Toko']);
+        $c = Consignor::create(['name' => 'Penitip A']);
+        $p = $this->consigned($c);
+        $move = fn (string $type, int $qty, string $date) => $this->actingAs($user)->post(route('consignments.moves.store', $c),
+            ['product_id' => $p->id, 'warehouse_id' => $wh->id, 'type' => $type, 'qty' => $qty, 'date' => $date])->assertSessionHasNoErrors();
+        $move('in', 20, '2026-10-01');
+        $move('out', 3, '2026-11-02');
+
+        $this->travelTo('2026-11-05 10:00:00');
+        $t = Transaction::create(['cashier_id' => $user->id, 'warehouse_id' => $wh->id, 'invoice' => 'TRX-JUAL', 'cash' => 500000, 'change' => 0,
+            'discount' => 0, 'grand_total' => 500000, 'payment_method' => 'cash', 'payment_status' => 'paid']);
+        $t->details()->create(['product_id' => $p->id, 'qty' => 5, 'conversion_factor' => 1, 'price' => 500000]);
+        $mutations = app(StockMutationService::class);
+        $mutations->recordMutation($p, $wh->id, 'transaction', $t->id, 'out', 5, 17, 12);
+        $mutations->recordMutation($p, $wh->id, 'stock_opname', 1, 'adjustment', 2, 12, 10, 'Hilang');
+        $p->update(['stock' => 10]);
+
+        $flow = ['in' => 20, 'sold' => 5, 'out' => 3, 'adjust' => -2];
+        $this->get(route('consignments.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('consignors.0.summary', fn ($s) => collect($s)->only(array_keys($flow))->all() === $flow));
+        $this->get(route('consignments.show', $c))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('products.0.flow', ['consignor_id' => $c->id, 'stock' => 10] + $flow)->where('history.total', 4)
+            ->where('historyTotals', fn ($totals) => collect($totals)->map(fn ($q) => (int) $q)->sortKeys()->all() === ['adjust' => -2, 'in' => 20, 'out' => 3, 'sold' => 5]));
+        $this->get(route('consignments.show', [$c, 'kind' => 'sold']))->assertInertia(fn (Assert $page) => $page->has('history.data', 1)
+            ->where('history.data.0.note', 'TRX-JUAL')->where('history.data.0.cost', 475000)->where('history.data.0.date', '2026-11-05'));
+        $this->get(route('consignments.show', [$c, 'kind' => 'out', 'month' => '2026-11']))->assertInertia(fn (Assert $page) => $page->has('history.data', 1)->where('history.data.0.date', '2026-11-02'));
+        $this->get(route('consignments.show', [$c, 'month' => '2026-10']))->assertInertia(fn (Assert $page) => $page->has('history.data', 1)->where('history.data.0.kind', 'in'));
+        $this->get(route('consignments.show', [$c, 'q' => 'tidak ada']))->assertInertia(fn (Assert $page) => $page->has('history.data', 0));
     }
 
     public function test_consigned_sale_becomes_payable_and_commission_then_payment_clears_it(): void
