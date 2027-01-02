@@ -6,7 +6,6 @@ use App\Exceptions\PaymentGatewayException;
 use App\Http\Controllers\Controller;
 use App\Models\BankAccount;
 use App\Models\Cart;
-use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerVoucher;
 use App\Models\DiscountApprovalLog;
@@ -31,7 +30,9 @@ use App\Services\UnitConversionService;
 use App\Support\Checkout\CheckoutContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -64,42 +65,15 @@ class TransactionController extends Controller
         $warehouseId = $activeShift?->warehouse_id;
         $outlet = $activeShift?->warehouse?->outlet;
 
-        // Get active cart items (not held)
-        $carts = Cart::with('product')
-            ->where('cashier_id', $userId)
-            ->active()
-            ->latest()
-            ->get();
+        $cart = $this->cartState(request(), $outlet);
 
-        $initialPricingPreview = $this->loyaltyService->previewCheckout(
-            $this->pricingService->previewCart($carts, null, null, $outlet)
-        );
-
-        // Get held carts grouped by hold_id
-        $heldCarts = Cart::with('product:id,title,sell_price,image')
-            ->where('cashier_id', $userId)
-            ->held()
-            ->get()
-            ->groupBy('hold_id')
-            ->map(function ($items, $holdId) {
-                $first = $items->first();
-
-                return [
-                    'hold_id' => $holdId,
-                    'label' => $first->hold_label,
-                    'held_at' => $first->held_at?->toISOString(),
-                    'items_count' => $items->sum('qty'),
-                    'total' => $items->sum('price'),
-                ];
-            })
-            ->values();
-
-        // get all customers
-        $customers = Customer::latest()->get();
+        // Hanya kolom yang dipakai layar kasir; kolom lain (NIP, alamat, dll.) tidak perlu ikut terkirim.
+        $customers = Customer::latest()
+            ->get(['id', 'name', 'no_telp', 'member_code', 'is_loyalty_member', 'loyalty_tier', 'loyalty_points']);
 
         // get products with stock > 0 in active warehouse (barang kantin selalu ada)
-        $products = Product::with(['category:id,name', 'units'])
-            ->select('id', 'barcode', 'title', 'description', 'image', 'buy_price', 'sell_price', 'stock', 'category_id', 'is_kantin')
+        $products = Product::with(['units'])
+            ->select('id', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin')
             ->sellable($warehouseId)
             ->orderBy('title')
             ->get();
@@ -108,7 +82,7 @@ class TransactionController extends Controller
             $pricing = $pricingBadges->get($product->id);
 
             return [
-                ...$product->toArray(),
+                ...$product->only(['id', 'barcode', 'title', 'sell_price', 'stock', 'is_kantin']),
                 'units' => $product->units->map(fn ($u) => [
                     'unit_id' => $u->id,
                     'code' => $u->code,
@@ -128,17 +102,7 @@ class TransactionController extends Controller
             ];
         });
 
-        // get all categories
-        $categories = Category::select('id', 'name', 'image')
-            ->orderBy('name')
-            ->get();
-
         $paymentSetting = PaymentSetting::forOutlet($outlet);
-
-        $carts_total = 0;
-        foreach ($carts as $cart) {
-            $carts_total += $cart->price;
-        }
 
         $defaultGateway = $paymentSetting?->default_gateway ?? 'cash';
         if (
@@ -152,13 +116,9 @@ class TransactionController extends Controller
         $bankAccounts = BankAccount::active()->forOutlet($outlet)->ordered()->get();
 
         return Inertia::render('Dashboard/Transactions/Index', [
-            'carts' => $carts,
-            'carts_total' => $carts_total,
-            'heldCarts' => $heldCarts,
+            'cart' => $cart,
             'customers' => $customers,
             'products' => $products,
-            'categories' => $categories,
-            'initialPricingPreview' => $initialPricingPreview,
             'paymentGateways' => $paymentSetting?->enabledGateways($outlet) ?? [],
             'defaultPaymentGateway' => $defaultGateway,
             'bankAccounts' => $bankAccounts,
@@ -204,6 +164,30 @@ class TransactionController extends Controller
 
     public function previewPricing(Request $request): JsonResponse
     {
+        return response()->json([
+            'success' => true,
+            'data' => $this->cartState($request)['pricing'],
+        ]);
+    }
+
+    /** Jawaban aksi keranjang. Layar kasir langsung menerima isi keranjang dan totalnya, jadi halaman tidak dimuat ulang. */
+    private function cartResponse(Request $request, string $message): JsonResponse|RedirectResponse
+    {
+        return $request->wantsJson()
+            ? response()->json(['success' => true, 'message' => $message, 'data' => $this->cartState($request)])
+            : back()->with('success', $message);
+    }
+
+    private function cartError(Request $request, string $message): JsonResponse|RedirectResponse
+    {
+        return $request->wantsJson()
+            ? response()->json(['success' => false, 'message' => $message], 422)
+            : back()->with('error', $message);
+    }
+
+    /** @return array{items: Collection, held: Collection, pricing: array<string, mixed>} */
+    private function cartState(Request $request, ?Outlet $outlet = null): array
+    {
         $validated = $request->validate([
             'customer_id' => ['nullable', 'exists:customers,id'],
             'discount' => ['nullable', 'integer', 'min:0'],
@@ -218,26 +202,57 @@ class TransactionController extends Controller
         $voucher = isset($validated['customer_voucher_id'])
             ? CustomerVoucher::find($validated['customer_voucher_id'])
             : null;
-        $activeShift = $this->cashierShiftService->getActiveShiftForUser($request->user()->id);
-        $activeShift?->loadMissing('warehouse.outlet');
+        $outlet ??= $this->cashierShiftService->getActiveShiftForUser($request->user()->id)
+            ?->loadMissing('warehouse.outlet')->warehouse?->outlet;
 
-        $carts = Cart::with('product.category')
+        $carts = Cart::with(['product.category', 'unit:id,code'])
             ->where('cashier_id', $request->user()->id)
             ->active()
             ->latest()
             ->get();
 
-        $pricingPreview = $this->pricingService->previewCart($carts, $customer, null, $activeShift?->warehouse?->outlet);
-
-        return response()->json([
-            'success' => true,
-            'data' => $this->loyaltyService->previewCheckout($pricingPreview, $customer, [
+        $pricing = $this->loyaltyService->previewCheckout(
+            $this->pricingService->previewCart($carts, $customer, null, $outlet),
+            $customer,
+            [
                 'manual_discount' => (int) ($validated['discount'] ?? 0),
                 'shipping_cost' => (int) ($validated['shipping_cost'] ?? 0),
                 'redeem_points' => (int) ($validated['redeem_points'] ?? 0),
                 'voucher' => $voucher,
-            ], null, $activeShift?->warehouse?->outlet),
-        ]);
+            ],
+            null,
+            $outlet,
+        );
+
+        return [
+            'items' => $carts->sortBy('id')->map(fn (Cart $cart) => [
+                'id' => $cart->id,
+                'product_id' => $cart->product_id,
+                'unit_id' => $cart->unit_id,
+                'unit_code' => $cart->unit?->code,
+                'title' => $cart->product?->title,
+                'qty' => (float) $cart->qty,
+                'price' => (int) $cart->price,
+            ])->values(),
+            'held' => $this->heldCarts($request->user()->id),
+            'pricing' => $pricing,
+        ];
+    }
+
+    private function heldCarts(int $userId): Collection
+    {
+        return Cart::where('cashier_id', $userId)
+            ->held()
+            ->get()
+            ->groupBy('hold_id')
+            ->map(fn ($items, $holdId) => [
+                'hold_id' => $holdId,
+                'label' => $items->first()->hold_label,
+                'held_at' => $items->first()->held_at?->toISOString(),
+                'items_count' => $items->sum('qty'),
+                'total' => $items->sum('price'),
+            ])
+            ->values();
     }
 
     /**
@@ -260,8 +275,14 @@ class TransactionController extends Controller
         $product = Product::whereId($validated['product_id'])->first();
 
         if (! $product) {
-            return redirect()->back()->with('error', 'Product not found.');
+            return $this->cartError($request, 'Barang tidak ditemukan.');
         }
+
+        $cart = Cart::where('product_id', $validated['product_id'])
+            ->where('cashier_id', auth()->user()->id)
+            ->active()
+            ->first();
+        $qty = $validated['qty'] + (float) ($cart?->qty ?? 0); // termasuk yang sudah di keranjang
 
         // ponytail: composite branch skips unit logic; null unit_id is fine for composite carts
         $unitId = null;
@@ -270,11 +291,11 @@ class TransactionController extends Controller
         if ($product->is_composite) {
             $product->load('components');
             foreach ($product->components as $component) {
-                $needed = (float) $component->pivot->qty * $validated['qty'];
+                $needed = (float) $component->pivot->qty * $qty;
                 $whProduct = $component->warehouses()->where('warehouse_id', $warehouseId)->first();
                 $avail = $whProduct?->pivot->stock ?? 0;
                 if ($avail < $needed) {
-                    return redirect()->back()->with('error', "Stok {$component->title} tidak mencukupi.");
+                    return $this->cartError($request, "Stok {$component->title} tidak mencukupi.");
                 }
             }
             // Composite price = sum component prices
@@ -284,18 +305,18 @@ class TransactionController extends Controller
 
             // Reject an explicitly provided unit that does not belong to this product
             if (! empty($validated['unit_id'] ?? null) && ! $product->units()->whereKey($unitId)->exists()) {
-                return redirect()->back()->with('error', 'Satuan tidak valid untuk produk ini.');
+                return $this->cartError($request, 'Satuan tidak valid untuk produk ini.');
             }
 
             $unitConversion = app(UnitConversionService::class);
-            $baseQty = $unitConversion->toBaseUnit($product, $unitId, $validated['qty']);
+            $baseQty = $unitConversion->toBaseUnit($product, $unitId, $qty);
 
             $availableStock = $warehouseId
                 ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
                 : (int) $product->stock;
 
             if (! $product->is_kantin && $availableStock < $baseQty) {
-                return redirect()->back()->with('error', 'Stok tidak mencukupi.');
+                return $this->cartError($request, 'Stok tidak mencukupi. Tersedia: '.$availableStock);
             }
 
             $sellPrice = $unitConversion->getSellPrice($product, $unitId);
@@ -305,12 +326,6 @@ class TransactionController extends Controller
         if (! isset($conversionFactor)) {
             $conversionFactor = 1;
         }
-
-        $cart = Cart::with('product')
-            ->where('product_id', $validated['product_id'])
-            ->where('cashier_id', auth()->user()->id)
-            ->active()
-            ->first();
 
         if ($cart) {
             $cart->increment('qty', $validated['qty']);
@@ -328,7 +343,9 @@ class TransactionController extends Controller
             ]);
         }
 
-        return redirect()->route('transactions.index')->with('success', 'Product Added Successfully!.');
+        return $request->wantsJson()
+            ? $this->cartResponse($request, 'Barang ditambahkan')
+            : redirect()->route('transactions.index')->with('success', 'Barang ditambahkan');
     }
 
     /**
@@ -337,7 +354,7 @@ class TransactionController extends Controller
      * @param  mixed  $request
      * @return void
      */
-    public function destroyCart($cart_id)
+    public function destroyCart(Request $request, $cart_id)
     {
         $cart = Cart::with('product')
             ->whereId($cart_id)
@@ -348,11 +365,12 @@ class TransactionController extends Controller
         if ($cart) {
             $cart->delete();
 
-            return back();
-        } else {
-            // Handle case where no cart is found (e.g., redirect with error message)
-            return back()->withErrors(['message' => 'Cart not found']);
+            return $this->cartResponse($request, 'Barang dihapus');
         }
+
+        return $request->wantsJson()
+            ? $this->cartError($request, 'Barang sudah tidak ada di keranjang')
+            : back()->withErrors(['message' => 'Cart not found']);
 
     }
 
@@ -420,7 +438,7 @@ class TransactionController extends Controller
             : $unitConversion->getSellPrice($product, (int) $cart->unit_id) * $request->qty;
         $cart->save();
 
-        return back()->with('success', 'Quantity updated successfully');
+        return $this->cartResponse($request, 'Jumlah diubah');
     }
 
     /**
@@ -461,7 +479,7 @@ class TransactionController extends Controller
                 'held_at' => now(),
             ]);
 
-        return back()->with('success', 'Transaksi ditahan: '.$label);
+        return $this->cartResponse($request, 'Transaksi ditahan: '.$label);
     }
 
     /**
@@ -470,7 +488,7 @@ class TransactionController extends Controller
      * @param  string  $holdId
      * @return JsonResponse
      */
-    public function resumeCart($holdId)
+    public function resumeCart(Request $request, $holdId)
     {
         $userId = auth()->user()->id;
 
@@ -507,7 +525,7 @@ class TransactionController extends Controller
                 'held_at' => null,
             ]);
 
-        return back()->with('success', 'Transaksi dilanjutkan');
+        return $this->cartResponse($request, 'Transaksi dilanjutkan');
     }
 
     /**
@@ -533,14 +551,7 @@ class TransactionController extends Controller
                 : back()->with('error', 'Transaksi ditahan tidak ditemukan');
         }
 
-        if (request()->wantsJson()) {
-            return response()->json([
-                'success' => true,
-                'message' => 'Transaksi ditahan berhasil dihapus',
-            ]);
-        }
-
-        return back()->with('success', 'Transaksi ditahan berhasil dihapus');
+        return $this->cartResponse(request(), 'Transaksi ditahan berhasil dihapus');
     }
 
     /**

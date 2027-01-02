@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AgingSummary;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -68,18 +69,7 @@ class Receivable extends Model
             return 'no_due_date';
         }
 
-        if (! now()->gt($this->due_date)) {
-            return 'current';
-        }
-
-        $daysOverdue = now()->diffInDays($this->due_date);
-
-        return match (true) {
-            $daysOverdue <= 30 => '0-30',
-            $daysOverdue <= 60 => '31-60',
-            $daysOverdue <= 90 => '61-90',
-            default => '90+',
-        };
+        return AgingSummary::bucket($this->due_date);
     }
 
     public function scopeOverdue($query)

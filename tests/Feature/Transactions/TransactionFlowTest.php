@@ -158,7 +158,7 @@ class TransactionFlowTest extends TestCase
             );
     }
 
-    public function test_transaction_page_serializes_product_and_category_numeric_fields_as_integers(): void
+    public function test_transaction_page_sends_only_what_the_cashier_screen_needs(): void
     {
         $cashier = $this->createCashier();
         $shift = $this->openShiftFor($cashier);
@@ -174,16 +174,13 @@ class TransactionFlowTest extends TestCase
                 $page->component('Dashboard/Transactions/Index');
 
                 $products = $page->toArray()['props']['products'] ?? [];
-                $categories = $page->toArray()['props']['categories'] ?? [];
 
                 $serializedProduct = collect($products)->firstWhere('id', $product->id);
-                $serializedCategory = collect($categories)->firstWhere('id', $product->category_id);
 
                 $this->assertIsInt($serializedProduct['id']);
-                $this->assertIsInt($serializedProduct['category_id']);
                 $this->assertIsInt($serializedProduct['sell_price']);
                 $this->assertIsInt($serializedProduct['stock']);
-                $this->assertIsInt($serializedCategory['id']);
+                $this->assertArrayNotHasKey('buy_price', $serializedProduct);
                 $this->assertSame($shift->id, $page->toArray()['props']['activeCashierShift']['id']);
             });
     }

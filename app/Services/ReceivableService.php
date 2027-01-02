@@ -5,30 +5,14 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\Receivable;
+use App\Support\AgingSummary;
 use Illuminate\Support\Collection;
 
 class ReceivableService
 {
     public function getAgingSummary(?Collection $warehouseIds = null): Collection
     {
-        $receivables = $this->scope(Receivable::query(), $warehouseIds)
-            ->where('status', '!=', 'paid')
-            ->whereNotNull('due_date')
-            ->get();
-
-        $buckets = ['current', '0-30', '31-60', '61-90', '90+'];
-
-        return collect($buckets)->map(function ($bucket) use ($receivables) {
-            $filtered = $receivables->filter(fn ($r) => $r->aging_bucket === $bucket);
-
-            return [
-                'bucket' => $bucket,
-                'count' => $filtered->count(),
-                'total' => $filtered->sum('total'),
-                'paid' => $filtered->sum('paid'),
-                'remaining' => $filtered->sum(fn ($r) => max(0, $r->total - $r->paid)),
-            ];
-        });
+        return AgingSummary::summarize($this->scope(Receivable::query(), $warehouseIds));
     }
 
     public function scopeQuery($query, Collection $warehouseIds)

@@ -19,7 +19,6 @@ class PricingService
         private readonly PriceListService $priceListService
     ) {}
 
-    // ponytail: per-cart price-list lookup is N+1 by design; price lists are tiny, cache if it ever shows up
     private function basePriceFor(Product $product, ?Customer $customer = null, ?Outlet $outlet = null): int
     {
         return $this->priceListService->getBasePrice($product, $customer, $outlet);
@@ -63,7 +62,7 @@ class PricingService
         $outlet ??= collect($carts)->first()?->warehouse?->outlet;
         $rules = $this->getActiveRules($at, $outlet);
 
-        return $this->buildPreview($cartCollection, $customer, $rules, $outlet);
+        return $this->priceListService->remembering(fn () => $this->buildPreview($cartCollection, $customer, $rules, $outlet));
     }
 
     public function previewCartWithRules(iterable $carts, ?Customer $customer, Collection $rules, ?Outlet $outlet = null): array
@@ -72,18 +71,18 @@ class PricingService
             ->filter(fn ($cart) => $cart instanceof Cart && $cart->product)
             ->values();
 
-        return $this->buildPreview($cartCollection, $customer, $rules->values(), $outlet);
+        return $this->priceListService->remembering(fn () => $this->buildPreview($cartCollection, $customer, $rules->values(), $outlet));
     }
 
     public function previewProducts(iterable $products, ?Customer $customer = null, ?CarbonInterface $at = null, ?Outlet $outlet = null): Collection
     {
         $rules = $this->getActiveRules($at, $outlet);
 
-        return collect($products)
+        return $this->priceListService->remembering(fn () => collect($products)
             ->filter(fn ($product) => $product instanceof Product)
             ->mapWithKeys(function (Product $product) use ($customer, $rules, $outlet) {
                 return [$product->id => $this->calculateProductPrice($product, 1, $customer, $rules, $outlet)];
-            });
+            }));
     }
 
     public function calculateProductPrice(

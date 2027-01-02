@@ -34,6 +34,64 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
+        // Dihitung sekali, dan hanya kalau halaman yang dikirim memang memintanya (simpan data dan
+        // permintaan sebagian tidak perlu menghitung notifikasi, piutang, dan profil toko).
+        $loaded = null;
+        $data = function (string $key) use ($request, &$loaded) {
+            $loaded ??= $this->userData($request);
+
+            return $loaded[$key];
+        };
+        $shared = fn (string $key) => fn () => $data($key);
+
+        return [
+            ...parent::share($request),
+            'auth' => fn () => [
+                'user' => $request->user(),
+                'permissions' => $request->user() ? $request->user()->getPermissions() : [],
+                'super' => $request->user() ? $request->user()->isSuperAdmin() : false,
+                'completedTours' => $request->user()?->completed_tours ?? [],
+                'currentOutlet' => $data('activeOutlet')?->only(['id', 'code', 'name']),
+                'outlets' => $data('availableOutlets')->map(fn (Outlet $outlet) => $outlet->only(['id', 'code', 'name']))->values(),
+                'outletLocked' => (bool) $data('activeShift'),
+            ],
+            'flash' => fn () => [
+                'success' => $request->hasSession() ? $request->session()->get('success') : null,
+                'error' => $request->hasSession() ? $request->session()->get('error') : null,
+            ],
+            'hiddenMenus' => fn () => $request->user() ? MenuSettingController::hidden() : [],
+            'locale' => [
+                'current' => app()->getLocale(),
+                'available' => ['id', 'en'],
+                'names' => [
+                    'id' => 'Indonesia',
+                    'en' => 'English',
+                ],
+            ],
+            'lowStockNotifications' => $shared('lowStockNotifications'),
+            'expiringBatchNotifications' => $shared('expiringBatchNotifications'),
+            'expiryAlert' => $shared('expiryAlert'),
+            'receivableNotifications' => $shared('receivableNotifications'),
+            'payableNotifications' => $shared('payableNotifications'),
+            'payableAgingSummary' => $shared('payableAgingSummary'),
+            'receivableAgingSummary' => $shared('receivableAgingSummary'),
+            'activeCashierShift' => $shared('activeCashierShift'),
+            'storeProfile' => $shared('storeProfile'),
+            'printerSettings' => $shared('printerSettings'),
+            'pendingApprovalCount' => $shared('pendingApprovalCount'),
+            'pendingDineOrdersCount' => $shared('pendingDineOrdersCount'),
+            'appVersion' => config('app.version'),
+            'security' => fn () => [
+                'warnings' => $data('securityWarnings'),
+                'publicRegistrationEnabled' => config('security.auth.public_registration'),
+                'stepUpFreshUntil' => $data('stepUpFreshUntil'),
+            ],
+        ];
+    }
+
+    /** Data yang tampil di semua halaman: notifikasi, kasir yang buka, outlet, profil toko. */
+    private function userData(Request $request): array
+    {
         $lowStockNotifications = [];
         $expiringBatchNotifications = [];
         $expiryAlert = null;
@@ -258,45 +316,11 @@ class HandleInertiaRequests extends Middleware
             ];
         }
 
-        return [
-            ...parent::share($request),
-            'auth' => [
-                'user' => $request->user(),
-                'permissions' => $request->user() ? $request->user()->getPermissions() : [],
-                'super' => $request->user() ? $request->user()->isSuperAdmin() : false,
-                'completedTours' => $request->user()?->completed_tours ?? [],
-                'currentOutlet' => $activeOutlet?->only(['id', 'code', 'name']),
-                'outlets' => $availableOutlets->map(fn (Outlet $outlet) => $outlet->only(['id', 'code', 'name']))->values(),
-                'outletLocked' => (bool) $activeShift,
-            ],
-            'hiddenMenus' => fn () => $request->user() ? MenuSettingController::hidden() : [],
-            'locale' => [
-                'current' => app()->getLocale(),
-                'available' => ['id', 'en'],
-                'names' => [
-                    'id' => 'Indonesia',
-                    'en' => 'English',
-                ],
-            ],
-            'lowStockNotifications' => $lowStockNotifications,
-            'expiringBatchNotifications' => $expiringBatchNotifications,
-            'expiryAlert' => $expiryAlert,
-            'receivableNotifications' => $receivableNotifications,
-            'payableNotifications' => $payableNotifications,
-            'payableAgingSummary' => $payableAgingSummary,
-            'receivableAgingSummary' => $receivableAgingSummary,
-            'activeCashierShift' => $activeCashierShift,
-            'storeProfile' => $storeProfile,
-            'printerSettings' => $printerSettings,
-            'pendingApprovalCount' => $pendingApprovalCount,
-            'pendingDineOrdersCount' => $pendingDineOrdersCount,
-            'appVersion' => config('app.version'),
-            'security' => [
-                'warnings' => $securityWarnings,
-                'publicRegistrationEnabled' => config('security.auth.public_registration'),
-                'stepUpFreshUntil' => $stepUpFreshUntil,
-            ],
-        ];
+        return compact(
+            'lowStockNotifications', 'expiringBatchNotifications', 'expiryAlert', 'receivableNotifications', 'payableNotifications',
+            'payableAgingSummary', 'receivableAgingSummary', 'activeCashierShift', 'activeShift', 'activeOutlet', 'availableOutlets',
+            'securityWarnings', 'stepUpFreshUntil', 'pendingApprovalCount', 'pendingDineOrdersCount', 'storeProfile', 'printerSettings',
+        );
     }
 
     /** Peringatan besar di header, dihitung per barang (satu barang bisa punya beberapa tanggal). */

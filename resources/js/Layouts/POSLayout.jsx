@@ -96,7 +96,7 @@ export default function POSLayout({ children }) {
     return (
         <div className="h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
             {/* Top Navigation Bar */}
-            <header className="sticky top-0 z-50 h-16 flex-shrink-0 flex items-center justify-between px-4 lg:px-6 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm">
+            <header className="sticky top-0 z-50 h-12 flex-shrink-0 flex items-center justify-between px-4 lg:px-6 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm">
                 {/* Left Section - Logo & Time */}
                 <div className="flex items-center gap-4 lg:gap-6">
                     {/* Mobile Menu Toggle */}
@@ -119,7 +119,7 @@ export default function POSLayout({ children }) {
 
                     {/* Logo */}
                     <Link href={route("dashboard")} className="flex items-center gap-2">
-                        <div className="w-9 h-9 flex items-center justify-center overflow-hidden">
+                        <div className="w-7 h-7 flex items-center justify-center overflow-hidden">
                             {storeProfile?.logo ? (
                                 <img
                                     src={storeProfile.logo}
@@ -132,7 +132,7 @@ export default function POSLayout({ children }) {
                                 </div>
                             )}
                         </div>
-                        <span className="hidden sm:block text-lg font-bold text-slate-800 dark:text-white">
+                        <span className="hidden sm:block text-sm font-bold text-slate-800 dark:text-white">
                             {storeProfile?.name || "KASIR"}
                         </span>
                     </Link>
@@ -142,10 +142,10 @@ export default function POSLayout({ children }) {
 
                     {/* Time & Date */}
                     <div className="hidden md:flex items-center gap-3">
-                        <div className="text-2xl font-semibold text-slate-800 dark:text-white tabular-nums">
+                        <div className="text-base font-semibold text-slate-800 dark:text-white tabular-nums">
                             {formatTime(currentTime)}
                         </div>
-                        <div className="text-sm text-slate-500 dark:text-slate-400">
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
                             {formatDate(currentTime)}
                         </div>
                     </div>
@@ -230,7 +230,7 @@ export default function POSLayout({ children }) {
                         {activeCashierShift && (
                             <Link
                                 href={route("cashier-shifts.show", activeCashierShift.id)}
-                                className="hidden lg:flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+                                className="hidden lg:flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
                             >
                                 <IconWallet size={16} />
                                 <span className="whitespace-nowrap leading-tight">
@@ -278,7 +278,7 @@ export default function POSLayout({ children }) {
                     onClick={() => setShowMobileMenu(false)}
                 >
                     <div
-                        className="absolute top-16 left-0 right-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-lg animate-slide-up"
+                        className="absolute top-12 left-0 right-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-lg animate-slide-up"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <nav className="p-4 space-y-2">

@@ -931,24 +931,20 @@
         },
         "pos": {
  "search": {
-  "title": "Pencarian Produk",
-  "desc": "Cari produk berdasarkan nama atau scan barcode langsung ke sini. Tekan / untuk fokus cepat."
+  "title": "Scan atau Cari Barang",
+  "desc": "Scan barcode, atau ketik nama barang lalu tekan Enter. Tekan F1 untuk kembali ke sini."
  },
- "products": {
-  "title": "Daftar Produk",
-  "desc": "Klik produk untuk menambahkannya ke keranjang. Filter kategori tersedia di bagian atas."
- },
-            "customer": {
-                "title": "Pilih Pelanggan",
-                "desc": "Opsional — pilih pelanggan untuk poin loyalitas, voucher, dan pencatatan piutang."
+ "customer": {
+                "title": "Pelanggan",
+                "desc": "Kosong berarti Umum. Nama hanya wajib untuk potong gaji dan bayar nanti."
             },
             "cart": {
-                "title": "Keranjang",
-                "desc": "Atur jumlah item di sini. Gunakan tombol hold untuk menunda transaksi."
+                "title": "Daftar Belanja",
+                "desc": "Jumlah bisa diubah langsung di sini. F2 ubah jumlah, Del hapus, F6 tahan."
             },
             "payment": {
                 "title": "Pembayaran",
-                "desc": "Pilih metode pembayaran, atur nominal, lalu selesaikan transaksi."
+                "desc": "Pilih cara bayar, isi uang diterima, lalu tekan F9."
             }
         },
         "products": {

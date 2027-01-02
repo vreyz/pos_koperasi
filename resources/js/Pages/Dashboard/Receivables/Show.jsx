@@ -104,7 +104,6 @@ export default function ReceivableShow({ receivable, bankAccounts = [] }) {
             route("receivables.collection-notes", receivable.id),
             {
                 preserveScroll: true,
-                onSuccess: () => toast.success("Catatan penagihan berhasil disimpan"),
                 onError: () => toast.error("Gagal menyimpan catatan penagihan"),
             }
         );

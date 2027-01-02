@@ -930,24 +930,20 @@
         },
         "pos": {
             "search": {
-                "title": "Product Search",
-                "desc": "Search products by name or scan barcodes directly here. Press / to focus quickly."
-            },
-            "products": {
-                "title": "Product List",
-                "desc": "Click a product to add it to the cart. Category filters are available above."
+                "title": "Scan or Search",
+                "desc": "Scan a barcode, or type a product name and press Enter. Press F1 to come back here."
             },
             "customer": {
-                "title": "Select Customer",
-                "desc": "Optional — pick a customer for loyalty points, vouchers, and credit tracking."
+                "title": "Customer",
+                "desc": "Empty means walk-in. A name is only needed for payroll deduction and pay later."
             },
             "cart": {
-                "title": "Cart",
-                "desc": "Adjust item quantities here. Use the hold button to pause a transaction."
+                "title": "Shopping List",
+                "desc": "Change quantities right here. F2 quantity, Del remove, F6 hold."
             },
             "payment": {
                 "title": "Payment",
-                "desc": "Choose a payment method, set the amount, then complete the transaction."
+                "desc": "Choose a payment method, enter the cash received, then press F9."
             }
         },
         "products": {

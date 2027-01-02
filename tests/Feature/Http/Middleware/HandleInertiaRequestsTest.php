@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http\Middleware;
 
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\DineArea;
 use App\Models\DineOrder;
@@ -16,9 +17,11 @@ use App\Models\Supplier;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\ReceivableService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class HandleInertiaRequestsTest extends TestCase
@@ -134,7 +137,7 @@ class HandleInertiaRequestsTest extends TestCase
         [$outletA, $warehouseA] = $this->makeOutletWithWarehouse('BAT');
         [, $warehouseB] = $this->makeOutletWithWarehouse('BBT');
 
-        $category = \App\Models\Category::create(['name' => 'Kat', 'image' => '', 'description' => '']);
+        $category = Category::create(['name' => 'Kat', 'image' => '', 'description' => '']);
         $product = Product::create([
             'title' => 'Produk Batch',
             'barcode' => 'BATCH-1',
@@ -234,6 +237,24 @@ class HandleInertiaRequestsTest extends TestCase
                     && $bucket['total'] === 10000)));
     }
 
+    public function test_aging_summary_puts_old_debts_in_the_right_bucket(): void
+    {
+        $customer = Customer::create(['name' => 'Pelanggan Umur', 'no_telp' => 628111, 'address' => 'Jl. Umur']);
+        foreach ([-5 => 1000, 10 => 2000, 45 => 4000, 75 => 8000, 200 => 16000] as $daysLate => $total) {
+            Receivable::create([
+                'customer_id' => $customer->id, 'invoice' => 'UMUR-'.$total, 'due_date' => today()->subDays($daysLate),
+                'total' => $total, 'paid' => 500, 'status' => 'partial',
+            ]);
+        }
+        Receivable::create(['customer_id' => $customer->id, 'invoice' => 'LUNAS', 'due_date' => today()->subDays(40), 'total' => 999, 'paid' => 999, 'status' => 'paid']);
+
+        $summary = app(ReceivableService::class)->getAgingSummary();
+
+        $this->assertSame(['current' => 500.0, '0-30' => 1500.0, '31-60' => 3500.0, '61-90' => 7500.0, '90+' => 15500.0], $summary->pluck('remaining', 'bucket')->all());
+        $this->assertSame([1, 1, 1, 1, 1], $summary->pluck('count')->all());
+        $this->assertSame('90+', Receivable::where('invoice', 'UMUR-16000')->first()->aging_bucket);
+    }
+
     public function test_payable_notifications_are_scoped_to_accessible_outlets(): void
     {
         [$outletA, $warehouseA] = $this->makeOutletWithWarehouse('PAY');
@@ -293,7 +314,7 @@ class HandleInertiaRequestsTest extends TestCase
 
         $user = User::factory()->create();
         $user->markEmailAsVerified();
-        $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']);
+        $role = Role::firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']);
         $user->assignRole($role);
 
         $response = $this->actingAs($user)->get('/dashboard/access');

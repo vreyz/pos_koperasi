@@ -1,2091 +1,611 @@
-import React, {
-    useEffect,
-    useMemo,
-    useState,
-    useCallback,
-    useRef,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Head, router, usePage } from "@inertiajs/react";
-import axios from "axios";
 import toast from "react-hot-toast";
+import { IconCamera, IconChevronLeft, IconPlayerPause, IconPrinter, IconToolsKitchen2 } from "@tabler/icons-react";
 import POSLayout from "@/Layouts/POSLayout";
-import { MoneyInput } from "@/Components/Cooperative/inputs";
-import ProductGrid from "@/Components/POS/ProductGrid";
-import CartPanel from "@/Components/POS/CartPanel";
+import { rupiah, useFlashToasts } from "@/Components/Cooperative/ui";
+import { formatNumberId } from "@/Components/Cooperative/inputs";
+import BarcodeScanner from "@/Components/POS/BarcodeScanner";
 import CustomerSelect from "@/Components/POS/CustomerSelect";
-import NumpadModal from "@/Components/POS/NumpadModal";
-import HeldTransactions, {
-    HoldButton,
-} from "@/Components/POS/HeldTransactions";
+import HeldTransactions from "@/Components/POS/HeldTransactions";
+import KantinMenu from "@/Components/POS/KantinMenu";
+import OpenCashier from "@/Components/POS/OpenCashier";
+import ProductSearch, { useProductIndex } from "@/Components/POS/ProductSearch";
+import ShoppingTable from "@/Components/POS/ShoppingTable";
+import SplitTenders from "@/Components/POS/SplitTenders";
 import useBarcodeScanner from "@/Hooks/useBarcodeScanner";
-import { getProductImageUrl } from "@/Utils/imageUrl";
-import { useAuthorization } from "@/Utils/authorization";
-import {
-    queueTransaction,
-    getPendingTransactions,
-    getPendingCount,
-    updatePendingTransaction,
-    removePendingTransaction,
-} from "@/Utils/offlineDb";
-import {
-    IconUser,
-    IconShoppingCart,
-    IconReceipt,
-    IconKeyboard,
-    IconBarcode,
-    IconTrash,
-    IconCash,
-    IconCreditCard,
-    IconBuildingBank,
-    IconAlertTriangle,
-    IconWallet,
-} from "@tabler/icons-react";
+import useCart from "@/Hooks/useCart";
+import useOfflineSales from "@/Hooks/useOfflineSales";
+import { queueTransaction } from "@/Utils/offlineDb";
 
-const formatPrice = (value = 0) =>
-    Number(value || 0).toLocaleString("id-ID", {
-        style: "currency",
-        currency: "IDR",
-        minimumFractionDigits: 0,
-    });
+const EMPTY_TENDER = { method: "", amount: "", cash_received: "", bank_account_id: null };
+const ORDER_TYPES = [
+    { value: "in_store", label: "Di tempat" },
+    { value: "takeaway", label: "Bawa pulang" },
+    { value: "delivery", label: "Diantar" },
+];
+const digits = (event) => event.target.value.replace(/\D/g, "");
+const roundUp = (value, step) => Math.ceil(value / step) * step;
+const field = "h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white";
+const label = "mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400";
+const payButton = (active) =>
+    `h-10 rounded-lg border px-2 text-sm font-semibold ${
+        active
+            ? "border-primary-600 bg-primary-600 text-white"
+            : "border-slate-300 bg-white text-slate-800 hover:border-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+    }`;
 
-const roundUpToNearest = (value, step) =>
-    Math.ceil(value / step) * step;
+export default function Index(props) {
+    const { activeCashierShift } = usePage().props;
+    useFlashToasts();
 
-export default function Index({
-    carts = [],
-    carts_total = 0,
-    heldCarts = [],
+    return activeCashierShift ? <Cashier {...props} shift={activeCashierShift} /> : <OpenCashier warehouses={props.warehouses} />;
+}
+
+function Cashier({
+    shift,
+    cart: initialCart,
     customers = [],
     products = [],
-    categories = [],
-    initialPricingPreview = { items: [], summary: {} },
     paymentGateways = [],
     defaultPaymentGateway = "cash",
     bankAccounts = [],
-    warehouses = [],
     loyaltyTierOptions = [],
 }) {
-    const {
-        auth,
-        errors,
-        flash,
-        lowStockNotifications = [],
-        activeCashierShift,
-    } = usePage().props;
-    const offlineScopeKey = `${auth?.user?.id ?? "guest"}:${activeCashierShift?.warehouse_id ?? "none"}`;
-    const { can } = useAuthorization();
-    const canOpenShift = can("cashier-shifts-open");
+    const { auth, errors } = usePage().props;
+    const offlineScopeKey = `${auth?.user?.id ?? "guest"}:${shift.warehouse_id ?? "none"}`;
+    useOfflineSales(offlineScopeKey);
 
-    // State
-    const [searchQuery, setSearchQuery] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState(null);
-    const [isSearching, setIsSearching] = useState(false);
-    const [addingProductId, setAddingProductId] = useState(null);
-    const [removingItemId, setRemovingItemId] = useState(null);
-    const [selectedCustomer, setSelectedCustomer] = useState(null);
-    const [pricingPreview, setPricingPreview] = useState(initialPricingPreview);
-    const [isLoadingPricing, setIsLoadingPricing] = useState(false);
-    const [discountInput, setDiscountInput] = useState("");
-    const [redeemPointsInput, setRedeemPointsInput] = useState("");
-    const [cashInput, setCashInput] = useState("");
-    const [shippingInput, setShippingInput] = useState("");
-    const [orderType, setOrderType] = useState("in_store");
-    const [orderNote, setOrderNote] = useState("");
-    const [paymentMethod, setPaymentMethod] = useState(
-        defaultPaymentGateway ?? "cash"
-    );
+    const [customer, setCustomer] = useState(null);
+    const [method, setMethod] = useState(defaultPaymentGateway ?? "cash");
     const [payLater, setPayLater] = useState(false);
     const [dueDate, setDueDate] = useState("");
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [mobileView, setMobileView] = useState("products"); // 'products' | 'cart'
-    const [numpadOpen, setNumpadOpen] = useState(false);
-    const [showShortcuts, setShowShortcuts] = useState(false);
-    const [selectedBankAccount, setSelectedBankAccount] = useState(null);
     const [splitMode, setSplitMode] = useState(false);
-    const emptyTender = { method: "", amount: "", cash_received: "", bank_account_id: null };
-    const [splitTenders, setSplitTenders] = useState([{ ...emptyTender }, { ...emptyTender }]);
-    const [selectedVoucherId, setSelectedVoucherId] = useState("");
-    const { lastClosing } = usePage().props; // hitungan tutup kasir terakhir, tinggal dicek
-    const [openingCashInput, setOpeningCashInput] = useState(lastClosing?.cash ?? 0);
-    const [openingGopayInput, setOpeningGopayInput] = useState(lastClosing?.gopay ?? 0);
-    const [shiftNotesInput, setShiftNotesInput] = useState("");
-    const [shiftWarehouseId, setShiftWarehouseId] = useState(
-        warehouses.length > 0 ? warehouses[0].id : ""
-    );
-    const [pendingSyncCount, setPendingSyncCount] = useState(0);
-    const flushPromiseRef = useRef(null);
-    const normalizedSelectedCategory =
-        selectedCategory === null ? null : Number(selectedCategory);
-    const pricingItemsByCartId = useMemo(() => {
-        const items = pricingPreview?.items || [];
+    const [tenders, setTenders] = useState([EMPTY_TENDER, EMPTY_TENDER]);
+    const [bankAccountId, setBankAccountId] = useState("");
+    const [cashInput, setCashInput] = useState("");
+    const [discountInput, setDiscountInput] = useState("");
+    const [shippingInput, setShippingInput] = useState("");
+    const [redeemPointsInput, setRedeemPointsInput] = useState("");
+    const [voucherId, setVoucherId] = useState("");
+    const [orderType, setOrderType] = useState("in_store");
+    const [orderNote, setOrderNote] = useState("");
 
-        return items.reduce((accumulator, item) => {
-            accumulator[item.cart_id] = item;
+    const [selected, setSelected] = useState(null); // barang yang disorot di tabel
+    const [showOthers, setShowOthers] = useState(false);
+    const [customerOpen, setCustomerOpen] = useState(false);
+    const [dialog, setDialog] = useState(null); // "kantin" | "held" | "camera"
+    const [paying, setPaying] = useState(false); // layar HP: tampilan barang atau pembayaran
+    const [lastScan, setLastScan] = useState("");
+    const [submitting, setSubmitting] = useState(false);
 
-            return accumulator;
-        }, {});
-    }, [pricingPreview]);
+    const searchRef = useRef(null);
+    const cashRef = useRef(null);
+    const submitRef = useRef(null);
 
-    // Ref for search input to enable keyboard focus
-    const searchInputRef = useRef(null);
-
-    // Set default payment method
-    useEffect(() => {
-        setPaymentMethod(defaultPaymentGateway ?? "cash");
-    }, [defaultPaymentGateway]);
-
-    useEffect(() => {
-        setPricingPreview(initialPricingPreview);
-    }, [initialPricingPreview]);
-
-    // Show flash messages
-    useEffect(() => {
-        if (flash?.error) toast.error(flash.error);
-        if (flash?.success) toast.success(flash.success);
-    }, [flash]);
-
-    // Barcode scanner integration
-    const handleBarcodeScan = useCallback(
-        (barcode) => {
-            const product = products.find(
-                (p) => p.barcode?.toLowerCase() === barcode.toLowerCase()
-            );
-
-            if (product) {
-                if (product.is_kantin || product.stock > 0) {
-                    handleAddToCart(product);
-                    toast.success(`${product.title} ditambahkan (barcode)`);
-                } else {
-                    toast.error(`${product.title} stok habis`);
-                }
-            } else {
-                toast.error(`Produk tidak ditemukan: ${barcode}`);
-            }
+    const discount = Number(discountInput) || 0;
+    const shipping = Number(shippingInput) || 0;
+    const cart = useCart(
+        initialCart,
+        {
+            customer_id: customer?.id ?? null,
+            discount,
+            shipping_cost: shipping,
+            redeem_points: Number(redeemPointsInput) || 0,
+            customer_voucher_id: voucherId || null,
         },
-        [products]
+        (message) => toast.error(message)
     );
+    const { items, held, pricing, busy } = cart;
+    const summary = pricing?.summary ?? {};
+    const itemCount = items.reduce((total, item) => total + Number(item.qty), 0);
 
-    const { isScanning } = useBarcodeScanner(handleBarcodeScan, {
-        enabled: true,
-        minLength: 3,
-    });
+    // Selama server belum menjawab, total digeser sebesar perubahan di layar supaya angkanya langsung ikut.
+    const localSubtotal = items.reduce((total, item) => total + Number(item.price), 0);
+    const payable = !items.length
+        ? 0
+        : busy
+          ? Math.max(0, Math.round(Number(summary.grand_total ?? 0) + localSubtotal - Number(summary.base_subtotal ?? 0)))
+          : Number(summary.grand_total ?? 0);
 
-    const LowStockAlerts = () => null;
+    const isCash = !payLater && !splitMode && method === "cash";
+    const cash = isCash ? Number(cashInput) || 0 : payable;
+    const needsCustomer = payLater || (!splitMode && method === "potong_gaji");
 
-    // Calculations
-    const discount = useMemo(
-        () => Math.max(0, Number(discountInput) || 0),
-        [discountInput]
-    );
-    const shipping = useMemo(
-        () => Math.max(0, Number(shippingInput) || 0),
-        [shippingInput]
-    );
-    const baseSubtotal = useMemo(
-        () => Number(pricingPreview?.summary?.base_subtotal ?? carts_total ?? 0),
-        [pricingPreview, carts_total]
-    );
-    const promoDiscount = useMemo(
-        () => Number(pricingPreview?.summary?.promo_discount_total ?? 0),
-        [pricingPreview]
-    );
-    const voucherDiscount = useMemo(
-        () => Number(pricingPreview?.summary?.voucher_discount_total ?? 0),
-        [pricingPreview]
-    );
-    const loyaltyDiscount = useMemo(
-        () => Number(pricingPreview?.summary?.loyalty_discount_total ?? 0),
-        [pricingPreview]
-    );
-    const taxTotal = useMemo(
-        () => Number(pricingPreview?.summary?.tax_total ?? 0),
-        [pricingPreview]
-    );
-    const subtotal = useMemo(
-        () => Number(pricingPreview?.summary?.subtotal_after_promo ?? 0),
-        [pricingPreview]
-    );
-    const payable = useMemo(
-        () => Number(pricingPreview?.summary?.grand_total ?? 0),
-        [pricingPreview]
-    );
-    const quickCashAmounts = useMemo(() => {
-        if (payable <= 0) return [];
+    // --- Kursor kembali ke kotak scan (bukan di HP, supaya papan ketik tidak muncul terus) ---
+    const focusSearch = useCallback(() => {
+        if (window.matchMedia("(pointer: fine)").matches) searchRef.current?.focus();
+    }, []);
+    useEffect(focusSearch, [focusSearch]);
 
-        return [...new Set([
-            payable,
-            roundUpToNearest(payable, 10000),
-            roundUpToNearest(payable, 50000),
-            roundUpToNearest(payable, 100000),
-        ])]
-            .filter((amount) => amount >= payable)
-            .slice(0, 4);
-    }, [payable]);
-    const isCashPayment = !payLater && !splitMode && paymentMethod === "cash";
-    const isDelivery = orderType === "delivery";
-    const cash = useMemo(
-        () => (isCashPayment ? Math.max(0, Number(cashInput) || 0) : payable),
-        [cashInput, isCashPayment, payable]
-    );
-    const cartCount = useMemo(
-        () => carts.reduce((total, item) => total + Number(item.qty), 0),
-        [carts]
-    );
-    const pricingDependency = useMemo(
-        () => carts.map((item) => `${item.id}:${item.qty}`).join("|"),
-        [carts]
-    );
+    // --- Barang ---
+    const index = useProductIndex(products);
+    const kantinProducts = useMemo(() => products.filter((product) => product.is_kantin), [products]);
 
-    const shiftOpen = Boolean(activeCashierShift);
+    const addProduct = (product, unit = null) => {
+        setSelected(product.id);
+        cart.add(product, unit);
+    };
+    const unknownCode = (code) => {
+        setLastScan(`Tidak ditemukan: ${code}`);
+        toast.error(`Barang tidak ada atau stoknya habis: ${code}`);
+    };
+    const scanCode = (code) => {
+        const choice = index.find(code);
+        if (!choice) return unknownCode(code);
+        addProduct(choice.product, choice.unit);
+        setLastScan(choice.product.title);
+    };
+    useBarcodeScanner(scanCode, { enabled: !dialog });
+
+    const removeRow = (productId) => {
+        const i = items.findIndex((item) => item.product_id === productId);
+        if (i < 0) return;
+        setSelected(items[i + 1]?.product_id ?? items[i - 1]?.product_id ?? null);
+        cart.remove(productId);
+    };
+    const moveRow = (step) => {
+        if (!items.length) return;
+        const i = items.findIndex((item) => item.product_id === selected);
+        setSelected(items[i < 0 ? items.length - 1 : Math.min(items.length - 1, Math.max(0, i + step))].product_id);
+    };
+    const editQty = () => {
+        const row = items.find((item) => item.product_id === selected) ?? items[items.length - 1];
+        if (!row) return;
+        setSelected(row.product_id);
+        document.querySelector(`[data-qty="${row.product_id}"]`)?.focus();
+    };
+
+    const holdCart = async () => {
+        if (!items.length) return toast.error("Belum ada barang untuk ditahan");
+        if (await cart.hold(customer?.name?.slice(0, 50) ?? null)) {
+            toast.success("Belanja ditahan");
+            setCustomer(null);
+            setCashInput("");
+        }
+        focusSearch();
+    };
+    const resumeCart = async (holdId) => {
+        if (await cart.resume(holdId)) setDialog(null);
+        focusSearch();
+    };
+
+    // --- Total dihitung ulang server saat pelanggan, diskon, ongkir, poin, atau voucher berubah ---
+    const firstRun = useRef(true);
     useEffect(() => {
-        if (carts.length === 0 || !shiftOpen) {
-            setPricingPreview({
-                items: [],
-                summary: {
-                    base_subtotal: 0,
-                    promo_discount_total: 0,
-                    subtotal_after_promo: 0,
-                    voucher_discount_total: 0,
-                    loyalty_discount_total: 0,
-                    manual_discount_total: 0,
-                    shipping_cost: 0,
-                    tax_total: 0,
-                    grand_total: 0,
-                },
-            });
-
+        if (firstRun.current) {
+            firstRun.current = false;
             return;
         }
-
-        let cancelled = false;
-        setIsLoadingPricing(true);
-
-        axios
-            .post(route("transactions.pricing-preview"), {
-                customer_id: selectedCustomer?.id ?? null,
-                discount,
-                shipping_cost: shipping,
-                redeem_points: Number(redeemPointsInput || 0),
-                customer_voucher_id: selectedVoucherId || null,
-            })
-            .then((response) => {
-                if (!cancelled) {
-                    setPricingPreview(response.data?.data ?? initialPricingPreview);
-                }
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    toast.error("Gagal memuat promo aktif");
-                }
-            })
-            .finally(() => {
-                if (!cancelled) {
-                    setIsLoadingPricing(false);
-                }
-            });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [
-        selectedCustomer?.id,
-        shiftOpen,
-        pricingDependency,
-        discount,
-        shipping,
-        redeemPointsInput,
-        selectedVoucherId,
-    ]);
+        cart.reprice();
+    }, [customer?.id, discount, shipping, redeemPointsInput, voucherId]);
 
     useEffect(() => {
-        if (!selectedCustomer?.is_loyalty_member) {
+        if (!customer?.is_loyalty_member) {
             setRedeemPointsInput("");
-            setSelectedVoucherId("");
+            setVoucherId("");
         }
-    }, [selectedCustomer?.id, selectedCustomer?.is_loyalty_member]);
-
+    }, [customer]);
     useEffect(() => {
-        const eligibleVoucherIds = new Set(
-            (pricingPreview?.eligible_vouchers || []).map((voucher) =>
-                String(voucher.id)
-            )
-        );
+        if (voucherId && !busy && !(pricing?.eligible_vouchers || []).some((voucher) => String(voucher.id) === String(voucherId))) setVoucherId("");
+    }, [pricing, voucherId, busy]);
 
-        if (selectedVoucherId && !eligibleVoucherIds.has(selectedVoucherId)) {
-            setSelectedVoucherId("");
-        }
-    }, [pricingPreview?.eligible_vouchers, selectedVoucherId]);
-
-    // Payment options
-    const paymentOptions = useMemo(() => {
-        const options = Array.isArray(paymentGateways)
-            ? paymentGateways.filter(
-                  (gateway) =>
-                      gateway?.value && gateway.value.toLowerCase() !== "cash"
-              )
-            : [];
-
-        // Koperasi: Tunai, QRIS, Transfer, Kartu Debit/Kredit, Potong Gaji.
-        const hasGatewayQris = options.some((o) => o.value === "qris");
-        const transfer = options.filter((o) => o.value === "bank_transfer").map((o) => ({ ...o, label: "Transfer" }));
-        const others = options.filter((o) => o.value !== "bank_transfer");
-        return [
-            { value: "cash", label: "Tunai", description: "Pembayaran tunai langsung di kasir." },
-            ...(hasGatewayQris ? [] : [{ value: "qris_manual", label: "QRIS", description: "Pelanggan scan QRIS koperasi; kasir cek dana masuk." }]),
-            ...transfer,
-            { value: "card", label: "Kartu Debit/Kredit", description: "Gesek / tap kartu di mesin EDC." },
-            { value: "potong_gaji", label: "Potong Gaji", description: "Dipotong dari gaji pegawai (pelanggan harus pegawai)." },
-            ...others,
-        ];
+    // --- Cara bayar ---
+    const { mainMethods, otherMethods } = useMemo(() => {
+        const gateways = paymentGateways.filter((gateway) => gateway?.value && gateway.value !== "cash");
+        const qris = gateways.some((gateway) => gateway.value === "qris") ? "qris" : "qris_manual";
+        return {
+            mainMethods: [
+                { value: "cash", label: "Tunai" },
+                { value: qris, label: "QRIS" },
+                { value: "potong_gaji", label: "Potong Gaji" },
+            ],
+            otherMethods: [
+                { value: "card", label: "Kartu Debit/Kredit" },
+                ...gateways.filter((gateway) => gateway.value !== "qris").map((gateway) => (gateway.value === "bank_transfer" ? { ...gateway, label: "Transfer" } : gateway)),
+            ],
+        };
     }, [paymentGateways]);
 
-    // Auto-set cash input for non-cash payment
-    useEffect(() => {
-        if (!isCashPayment && payable >= 0) {
-            setCashInput(String(payable));
-        }
-    }, [isCashPayment, payable]);
-
-    // Split payment helpers
-    const activeSplitTenders = useMemo(
-        () => splitTenders.filter((t) => t.method && Number(t.amount) > 0),
-        [splitTenders]
-    );
-    const splitTotal = useMemo(
-        () => activeSplitTenders.reduce((sum, t) => sum + Number(t.amount || 0), 0),
-        [activeSplitTenders]
-    );
-    const splitRemaining = payable - splitTotal;
-    const updateSplitTender = (index, patch) =>
-        setSplitTenders((prev) =>
-            prev.map((tender, i) =>
-                i === index ? { ...tender, ...patch } : tender
-            )
-        );
-    const resetSplitTenders = () => {
+    const chooseMethod = (value) => {
         setSplitMode(false);
-        setSplitTenders([{ ...emptyTender }, { ...emptyTender }]);
+        setPayLater(false);
+        setMethod(value);
+        setShowOthers(false);
+        if (value === "cash") setTimeout(() => cashRef.current?.focus());
+        if (value === "potong_gaji" && !customer) setCustomerOpen(true);
     };
-
-    const handleOpenShift = () => {
-        router.post(route("cashier-shifts.store"), {
-            opening_cash: openingCashInput || 0,
-            opening_gopay: openingGopayInput || 0,
-            notes: shiftNotesInput,
-            warehouse_id: shiftWarehouseId || undefined,
-            redirect_to: "transactions",
-        });
+    const chooseSplit = () => {
+        setPayLater(false);
+        setSplitMode(true);
+        setTenders([{ ...EMPTY_TENDER, method: "cash" }, EMPTY_TENDER]);
+        setShowOthers(false);
     };
-
-    // Handle add product to cart
-    const handleAddToCart = async (product, unit = null) => {
-        if (!product?.id) return;
-
-        setAddingProductId(product.id);
-
-        router.post(
-            route("transactions.addToCart"),
-            {
-                product_id: product.id,
-                sell_price: unit ? unit.sell_price : product.sell_price,
-                qty: 1,
-                unit_id: unit ? unit.unit_id : undefined,
-            },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    toast.success(`${product.title}${unit ? ` (${unit.code})` : ""} ditambahkan`);
-                    setAddingProductId(null);
-                },
-                onError: () => {
-                    toast.error("Gagal menambahkan produk");
-                    setAddingProductId(null);
-                },
-            }
-        );
+    const choosePayLater = () => {
+        setSplitMode(false);
+        setMethod("cash");
+        setPayLater(true);
+        setShowOthers(false);
+        if (!customer) setCustomerOpen(true);
     };
+    const otherActive = splitMode ? "Campuran" : payLater ? "Bayar Nanti" : otherMethods.find((option) => option.value === method)?.label;
 
-    // Handle update cart quantity
-    const [updatingCartId, setUpdatingCartId] = useState(null);
+    const activeTenders = tenders.filter((tender) => tender.method && Number(tender.amount) > 0);
+    const splitRemaining = payable - activeTenders.reduce((total, tender) => total + Number(tender.amount), 0);
 
-    const handleUpdateQty = (cartId, newQty) => {
-        if (newQty < 1) return;
-        setUpdatingCartId(cartId);
+    const quickCash = payable > 0 ? [...new Set([payable, roundUp(payable, 10000), roundUp(payable, 50000), roundUp(payable, 100000)])].slice(0, 4) : [];
 
-        router.patch(
-            route("transactions.updateCart", cartId),
-            { qty: newQty },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    setUpdatingCartId(null);
-                },
-                onError: (errors) => {
-                    toast.error(errors?.message || "Gagal update quantity");
-                    setUpdatingCartId(null);
-                },
-            }
-        );
-    };
-
-    // Handle numpad confirm for cash input
-    const handleNumpadConfirm = useCallback((value) => {
-        setCashInput(String(value));
-    }, []);
-
-    const handleOrderTypeChange = (value) => {
-        setOrderType(value);
-
-        if (value !== "delivery") {
-            setShippingInput("");
-        }
-    };
-
-    // Handle hold transaction
-    const [isHolding, setIsHolding] = useState(false);
-
-    const handleHoldCart = async (label = null) => {
-        if (carts.length === 0) {
-            toast.error("Keranjang kosong");
-            return;
-        }
-
-        setIsHolding(true);
-
-        router.post(
-            route("transactions.hold"),
-            { label },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    toast.success("Transaksi ditahan");
-                    setIsHolding(false);
-                },
-                onError: (errors) => {
-                    toast.error(errors?.message || "Gagal menahan transaksi");
-                    setIsHolding(false);
-                },
-            }
-        );
-    };
-
-    // Pending offline transactions
-    const refreshPendingCount = useCallback(async () => {
-        try {
-            setPendingSyncCount(await getPendingCount(offlineScopeKey));
-        } catch {
-            // IndexedDB unavailable
-        }
-    }, [offlineScopeKey]);
-
-    const flushPendingTransactions = useCallback(async () => {
-        if (!navigator.onLine) return;
-        if (flushPromiseRef.current) return flushPromiseRef.current;
-
-        flushPromiseRef.current = (async () => {
-            const pending = await getPendingTransactions(offlineScopeKey);
-            // Conflicts require user intervention and must not be retried
-            // automatically. Failed rows are retryable; the API remains the
-            // source of truth for duplicate detection.
-            const sendable = pending.filter((row) =>
-                ["pending", "failed"].includes(row.status)
-            );
-            if (sendable.length === 0) return;
-
-            const attemptAt = new Date().toISOString();
-            await Promise.all(
-                sendable.map((row) =>
-                    updatePendingTransaction(row.id, {
-                        status: "syncing",
-                        attempts: (row.attempts ?? 0) + 1,
-                        last_attempt_at: attemptAt,
-                    })
-                )
-            );
-
-            let data;
-            try {
-                ({ data } = await axios.post(
-                    "/api/v1/pos/transactions/sync",
-                    {
-                        transactions: sendable.map((row) => ({
-                            ...row.data,
-                            queue_id: row.id,
-                        })),
-                    },
-                    { headers: { Accept: "application/json" } }
-                ));
-            } catch (error) {
-                const reason =
-                    error?.response?.data?.message ||
-                    "Server tidak tersedia. Transaksi akan dicoba lagi.";
-                await Promise.all(
-                    sendable.map((row) =>
-                        updatePendingTransaction(row.id, {
-                            status: "failed",
-                            last_error: reason,
-                            last_attempt_at: new Date().toISOString(),
-                        })
-                    )
-                );
-                await refreshPendingCount();
-                return;
-            }
-
-            const results = data?.data?.results || [];
-            let synced = 0;
-            let failed = 0;
-
-            for (let i = 0; i < sendable.length; i++) {
-                const result = results[i];
-                const row = sendable[i];
-
-                if (!result) {
-                    failed++;
-                    await updatePendingTransaction(row.id, {
-                        status: "failed",
-                        last_error: "Server mengembalikan hasil sync yang tidak lengkap.",
-                        last_attempt_at: new Date().toISOString(),
-                    });
-                    continue;
-                }
-
-                if (["synced", "pending_approval", "duplicate"].includes(result.status)) {
-                    await updatePendingTransaction(row.id, {
-                        status: result.status === "pending_approval" ? "synced" : result.status,
-                        synced_at: new Date().toISOString(),
-                        last_attempt_at: new Date().toISOString(),
-                        last_error: null,
-                    });
-                    await removePendingTransaction(row.id);
-                    synced++;
-                } else {
-                    failed++;
-                    await updatePendingTransaction(row.id, {
-                        status: result.status === "conflict" ? "conflict" : "failed",
-                        last_error: result.reason || "kesalahan tidak diketahui",
-                        last_attempt_at: new Date().toISOString(),
-                    });
-                    toast.error(
-                        `Sync gagal: ${result.reason || "kesalahan tidak diketahui"}`
-                    );
-                }
-            }
-
-            if (synced > 0) {
-                toast.success(
-                    `${synced} transaksi offline tersinkronisasi. Page akan dimuat ulang.`,
-                    { duration: 2500 }
-                );
-                router.reload({ only: ["carts", "carts_total"] });
-            }
-
-            await refreshPendingCount();
-        })().finally(() => {
-            flushPromiseRef.current = null;
-        });
-
-        return flushPromiseRef.current;
-    }, [offlineScopeKey, refreshPendingCount]);
-
-    // Flush pending transactions on mount (if online)
-    useEffect(() => {
-        refreshPendingCount();
-
-        if (navigator.onLine) {
-            flushPendingTransactions().catch(() => {});
-        }
-    }, [refreshPendingCount, flushPendingTransactions]);
-
-    // Flush on reconnect
-    useEffect(() => {
-        const handleOnline = () => {
-            flushPendingTransactions().catch(() => {});
-        };
-
-        window.addEventListener("online", handleOnline);
-        return () => window.removeEventListener("online", handleOnline);
-    }, [flushPendingTransactions]);
-
-    // Keyboard shortcuts
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            // Don't trigger if user is typing in an input
-            if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")
-                return;
-
-            switch (e.key) {
-                case "/":
-                case "F5":
-                    e.preventDefault();
-                    // Focus search input
-                    if (searchInputRef.current) {
-                        searchInputRef.current.focus();
-                    }
-                    break;
-                case "F1":
-                    e.preventDefault();
-                    setNumpadOpen(true);
-                    break;
-                case "F2":
-                    e.preventDefault();
-                    if (carts.length > 0 && selectedCustomer)
-                        handleSubmitTransaction();
-                    break;
-                case "F3":
-                    e.preventDefault();
-                    setMobileView(
-                        mobileView === "products" ? "cart" : "products"
-                    );
-                    break;
-                case "F4":
-                    e.preventDefault();
-                    setShowShortcuts(!showShortcuts);
-                    break;
-                case "Escape":
-                    setNumpadOpen(false);
-                    setShowShortcuts(false);
-                    setSearchQuery("");
-                    break;
-            }
-        };
-
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [carts, selectedCustomer, mobileView, showShortcuts]);
-
-    // Handle remove from cart
-    const handleRemoveFromCart = (cartId) => {
-        setRemovingItemId(cartId);
-
-        router.delete(route("transactions.destroyCart", cartId), {
-            preserveScroll: true,
-            onSuccess: () => {
-                toast.success("Item dihapus dari keranjang");
-                setRemovingItemId(null);
-            },
-            onError: () => {
-                toast.error("Gagal menghapus item");
-                setRemovingItemId(null);
-            },
-        });
-    };
-
-    // Handle submit transaction
-    const handleSubmitTransaction = () => {
-        if (carts.length === 0) {
-            toast.error("Keranjang masih kosong");
-            return;
-        }
-
-        // ponytail: walk-in tanpa pelanggan boleh; nota piutang wajib pelanggan (piutang butuh customer)
-        if (payLater && !selectedCustomer?.id) {
-            toast.error("Nota barang memerlukan pelanggan");
-            return;
-        }
-
-        if (payLater && !dueDate) {
-            toast.error("Isi tanggal jatuh tempo untuk nota barang");
-            return;
-        }
-
-        if (!payLater && isCashPayment && cash < payable) {
-            toast.error("Jumlah pembayaran kurang dari total");
-            return;
-        }
-
-        // Validate bank transfer requires bank selection
-        const isBankTransfer = paymentMethod === "bank_transfer";
-        if (!splitMode && isBankTransfer && !selectedBankAccount) {
-            toast.error("Pilih rekening bank tujuan");
-            return;
-        }
-
-        // Split payment validation
+    // --- Bayar ---
+    const problem = () => {
+        if (!items.length) return "Belum ada barang";
+        if (payLater && !customer) return "Pilih pelanggan dulu untuk bayar nanti";
+        if (needsCustomer && !customer) return "Pilih pegawai dulu untuk potong gaji";
+        if (payLater && !dueDate) return "Isi tanggal jatuh tempo";
+        if (isCash && cash < payable) return cashInput ? `Uang kurang ${rupiah(payable - cash)}` : "Isi uang diterima";
+        if (!splitMode && !payLater && method === "bank_transfer" && !bankAccountId) return "Pilih rekening tujuan";
         if (splitMode) {
-            if (payLater) {
-                toast.error("Bayar campuran tidak berlaku untuk nota barang");
-                return;
-            }
-            if (activeSplitTenders.length < 2) {
-                toast.error("Bayar campuran memerlukan 2 cara bayar");
-                return;
-            }
-            if (splitRemaining !== 0) {
-                toast.error(
-                    splitRemaining > 0
-                        ? `Kurang ${formatPrice(splitRemaining)} untuk melengkapi pembayaran`
-                        : `Kelebihan ${formatPrice(-splitRemaining)} dari total`
-                );
-                return;
-            }
-            const bankTender = activeSplitTenders.find(
-                (t) => t.method === "bank_transfer"
-            );
-            if (bankTender && !bankTender.bank_account_id) {
-                toast.error("Pilih rekening tujuan transfer");
-                return;
-            }
-            const cashTender = activeSplitTenders.find(
-                (t) => t.method === "cash"
-            );
-            if (
-                cashTender &&
-                Number(cashTender.cash_received || cashTender.amount) < Number(cashTender.amount)
-            ) {
-                toast.error("Uang diterima kurang dari bagian tunai");
-                return;
-            }
+            if (activeTenders.length < 2) return "Isi dua cara bayar";
+            if (splitRemaining !== 0) return splitRemaining > 0 ? `Kurang ${rupiah(splitRemaining)}` : `Kelebihan ${rupiah(-splitRemaining)}`;
+            if (activeTenders.some((tender) => tender.method === "bank_transfer" && !tender.bank_account_id)) return "Pilih rekening tujuan transfer";
+            if (activeTenders.some((tender) => tender.method === "cash" && tender.cash_received && Number(tender.cash_received) < Number(tender.amount))) return "Uang diterima kurang dari bagian tunai";
+            if (!navigator.onLine) return "Bayar campuran tidak bisa saat offline";
         }
+        return null;
+    };
 
-        setIsSubmitting(true);
+    const resetPayment = () => {
+        setCustomer(null);
+        setMethod(defaultPaymentGateway ?? "cash");
+        setPayLater(false);
+        setDueDate("");
+        setSplitMode(false);
+        setBankAccountId("");
+        setCashInput("");
+        setDiscountInput("");
+        setShippingInput("");
+        setRedeemPointsInput("");
+        setVoucherId("");
+        setOrderType("in_store");
+        setOrderNote("");
+        setPaying(false);
+    };
 
-        if (!navigator.onLine && splitMode) {
-            toast.error("Bayar campuran tidak tersedia saat offline");
-            setIsSubmitting(false);
+    const submit = () => {
+        if (busy || submitting) return;
+        const reason = problem();
+        if (reason) {
+            toast.error(reason);
+            if (isCash && items.length) cashRef.current?.focus();
+            else if (needsCustomer && !customer) setCustomerOpen(true);
             return;
         }
+
+        const payment = {
+            customer_id: customer?.id ?? null,
+            discount,
+            redeem_points: Number(redeemPointsInput) || 0,
+            customer_voucher_id: voucherId || null,
+            shipping_cost: shipping,
+            grand_total: payable,
+            cash,
+            bank_account_id: !splitMode && !payLater && method === "bank_transfer" ? Number(bankAccountId) : null,
+            pay_later: payLater,
+            due_date: payLater ? dueDate : null,
+            order_type: orderType,
+            note: orderNote || null,
+        };
 
         if (!navigator.onLine) {
-            const payload = {
-                client_uuid: crypto.randomUUID(),
-                customer_id: selectedCustomer?.id ?? null,
-                discount,
-                redeem_points: Number(redeemPointsInput || 0),
-                customer_voucher_id: selectedVoucherId || null,
-                shipping_cost: shipping,
-                grand_total: payable,
-                cash: isCashPayment ? cash : payable,
-                payment_method: payLater
-                    ? "pay_later"
-                    : isCashPayment
-                      ? "cash"
-                      : isBankTransfer
-                        ? "bank_transfer"
-                        : paymentMethod,
-                payment_gateway: null,
-                pay_later: payLater,
-                due_date: payLater ? dueDate : null,
-                bank_account_id: isBankTransfer ? selectedBankAccount?.id : null,
-                order_type: orderType,
-                note: orderNote || null,
-                items: carts.map((item) => ({
-                    product_id: item.product_id,
-                    unit_id: item.unit?.id ?? item.unit_id ?? null,
-                    qty: Number(item.qty),
-                })),
-            };
-            queueTransaction(payload, offlineScopeKey).then(() => {
-                refreshPendingCount();
-                setCarts([]);
-                setPricingPreview(initialPricingPreview);
+            queueTransaction(
+                {
+                    ...payment,
+                    client_uuid: crypto.randomUUID(),
+                    payment_method: payLater ? "pay_later" : method,
+                    payment_gateway: null,
+                    items: items.map((item) => ({ product_id: item.product_id, unit_id: item.unit_id ?? null, qty: Number(item.qty) })),
+                },
+                offlineScopeKey
+            ).then(() => {
+                cart.clear();
+                resetPayment();
                 toast.success("Transaksi disimpan offline. Akan dikirim saat online.");
             });
-            setIsSubmitting(false);
             return;
         }
 
+        setSubmitting(true);
         router.post(
             route("transactions.store"),
             {
-                customer_id: selectedCustomer?.id ?? null,
-                discount,
-                redeem_points: Number(redeemPointsInput || 0),
-                customer_voucher_id: selectedVoucherId || null,
-                shipping_cost: shipping,
-                grand_total: payable,
-                cash: isCashPayment ? cash : payable,
-                change: isCashPayment ? Math.max(cash - payable, 0) : 0,
-                // ponytail: tenders[] only when split active — legacy single-method path otherwise
+                ...payment,
+                change: isCash ? cash - payable : 0,
                 tenders: splitMode
-                    ? activeSplitTenders.map((tender) => ({
+                    ? activeTenders.map((tender) => ({
                           method: tender.method,
                           amount: Number(tender.amount),
-                          cash_received:
-                              tender.method === "cash"
-                                  ? Number(tender.cash_received || tender.amount)
-                                  : null,
-                          bank_account_id:
-                              tender.method === "bank_transfer"
-                                  ? tender.bank_account_id
-                                  : null,
+                          cash_received: tender.method === "cash" ? Number(tender.cash_received || tender.amount) : null,
+                          bank_account_id: tender.method === "bank_transfer" ? tender.bank_account_id : null,
                       }))
                     : null,
-                payment_gateway: splitMode
-                    ? null
-                    : payLater
-                      ? null
-                      : isCashPayment
-                        ? null
-                        : paymentMethod,
-                bank_account_id: isBankTransfer
-                    ? selectedBankAccount?.id
-                    : null,
-                pay_later: payLater,
-                due_date: dueDate,
-                order_type: orderType,
-                note: orderNote || null,
+                payment_gateway: splitMode || payLater || method === "cash" ? null : method,
             },
             {
-                onSuccess: () => {
-                    setDiscountInput("");
-                    setRedeemPointsInput("");
-                    setCashInput("");
-                    setShippingInput("");
-                    setSelectedCustomer(null);
-                    setSelectedBankAccount(null);
-                    resetSplitTenders();
-                    setSelectedVoucherId("");
-                    setPaymentMethod(defaultPaymentGateway ?? "cash");
-                    setPayLater(false);
-                    setDueDate("");
-                    setOrderType("in_store");
-                    setOrderNote("");
-                    setIsSubmitting(false);
-                    toast.success("Transaksi berhasil!");
-                },
-                onError: () => {
-                    setIsSubmitting(false);
-                    toast.error("Gagal menyimpan transaksi");
-                },
+                onSuccess: (page) => !page.props.flash?.error && resetPayment(),
+                onError: (failed) => toast.error(Object.values(failed)[0] || "Gagal menyimpan transaksi"),
+                onFinish: () => setSubmitting(false),
             }
         );
     };
 
-    // Filter products including out of stock
-    const allProducts = useMemo(() => {
-        return products.filter((product) => {
-            const matchesCategory =
-                normalizedSelectedCategory === null ||
-                Number(product.category_id) === normalizedSelectedCategory;
-            const matchesSearch =
-                !searchQuery ||
-                product.title
-                    .toLowerCase()
-                    .includes(searchQuery.toLowerCase()) ||
-                product.barcode
-                    ?.toLowerCase()
-                    .includes(searchQuery.toLowerCase());
-            return matchesCategory && matchesSearch;
-        });
-    }, [products, normalizedSelectedCategory, searchQuery]);
+    // --- Tombol cepat: berlaku di mana pun kursor berada ---
+    useEffect(() => {
+        const handle = (event) => {
+            const actions = {
+                F1: () => { setDialog(null); setPaying(false); setTimeout(() => searchRef.current?.focus()); },
+                F2: editQty,
+                F3: () => { setPaying(true); setCustomerOpen(true); },
+                F6: holdCart,
+                F7: () => setDialog("held"),
+                F8: () => kantinProducts.length && setDialog(dialog === "kantin" ? null : "kantin"),
+                F9: submit,
+            };
+            if (actions[event.key]) {
+                event.preventDefault();
+                if (!event.repeat) actions[event.key]();
+            } else if (event.key === "Delete" && event.target === document.body && selected) {
+                removeRow(selected);
+            }
+        };
+        window.addEventListener("keydown", handle);
+        return () => window.removeEventListener("keydown", handle);
+    });
 
-    if (!activeCashierShift) {
-        return (
-            <>
-                <Head title="Buka Kasir" />
+    const closeDialog = () => {
+        setDialog(null);
+        focusSearch();
+    };
 
-                <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-3xl items-center justify-center px-4 py-10">
-                    <div className="w-full rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/60 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
-                        <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                            <IconWallet size={28} />
-                        </div>
-                        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                            Buka Kasir
-                        </h1>
-                        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                            {lastClosing ? "Isian di bawah diambil dari tutup kasir terakhir. Hitung uangnya, lalu ubah bila jumlahnya berbeda." : "Hitung uang tunai di laci dan saldo GoPay sekarang, lalu catat di sini."}
-                        </p>
-
-                        <div className="mt-6 grid gap-4 md:grid-cols-2">
-                            <div>
-                                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Uang Tunai
-                                </label>
-                                <MoneyInput value={openingCashInput} onChange={setOpeningCashInput} placeholder="0" />
-                                {errors?.opening_cash && (
-                                    <p className="mt-2 text-xs text-rose-500">{errors.opening_cash}</p>
-                                )}
-                            </div>
-                            <div>
-                                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Saldo GoPay</label>
-                                <MoneyInput value={openingGopayInput} onChange={setOpeningGopayInput} placeholder="0" />
-                                {errors?.opening_gopay && <p className="mt-2 text-xs text-rose-500">{errors.opening_gopay}</p>}
-                            </div>
-                            <div>
-                                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Catatan
-                                </label>
-                                <input
-                                    type="text"
-                                    value={shiftNotesInput}
-                                    onChange={(event) => setShiftNotesInput(event.target.value)}
-                                    className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                    placeholder="Opsional"
-                                />
-                            </div>
-                        </div>
-
-                        {warehouses.length > 1 && (
-                            <div className="mt-4">
-                                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Gudang
-                                </label>
-                                <select
-                                    value={shiftWarehouseId}
-                                    onChange={(event) =>
-                                        setShiftWarehouseId(event.target.value)
-                                    }
-                                    className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                >
-                                    {warehouses.map((warehouse) => (
-                                        <option key={warehouse.id} value={warehouse.id}>
-                                            {warehouse.code} — {warehouse.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors?.warehouse_id && (
-                                    <p className="mt-2 text-xs text-rose-500">
-                                        {errors.warehouse_id}
-                                    </p>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                            {canOpenShift && (
-                                <button
-                                    type="button"
-                                    onClick={handleOpenShift}
-                                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary-500 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-primary-600"
-                                >
-                                    <IconWallet size={18} />
-                                    <span>Buka Kasir</span>
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                onClick={() => router.visit(route("cashier-shifts.index"))}
-                                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                            >
-                                <span>Riwayat Kasir</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </>
-        );
-    }
+    const extras = [
+        ["Promo", -summary.promo_discount_total],
+        ["Voucher", -summary.voucher_discount_total],
+        ["Tukar poin", -summary.loyalty_discount_total],
+        ["Diskon", -summary.manual_discount_total],
+        ["Ongkos kirim", summary.shipping_cost],
+        ["PPN", summary.tax_total],
+    ].filter(([, amount]) => Number(amount));
+    const change = cash - payable;
+    const side = "flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:border-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200";
 
     return (
         <>
             <Head title="Transaksi" />
 
-            <div className="h-full flex flex-col lg:flex-row">
-                {/* Mobile Tab Switcher */}
-                <div className="lg:hidden flex border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                    <button
-                        onClick={() => setMobileView("products")}
-                        className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${
-                            mobileView === "products"
-                                ? "text-primary-600 border-b-2 border-primary-500"
-                                : "text-slate-500"
-                        }`}
-                    >
-                        <IconShoppingCart size={18} />
-                        <span>Produk</span>
-                    </button>
-                    <button
-                        onClick={() => setMobileView("cart")}
-                        className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors relative ${
-                            mobileView === "cart"
-                                ? "text-primary-600 border-b-2 border-primary-500"
-                                : "text-slate-500"
-                        }`}
-                    >
-                        <IconReceipt size={18} />
-                        <span className="relative inline-flex items-center gap-1">
-                            Keranjang
-                            {cartCount > 0 && (
-                                <span className="inline-flex items-center justify-center px-1.5 min-w-[20px] h-5 text-[11px] font-bold bg-primary-500 text-white rounded-full">
-                                    {cartCount}
-                                </span>
+            <div className="flex h-full flex-col">
+                <div className="flex min-h-0 flex-1">
+                    {/* Kiri: barang yang dibeli */}
+                    <section className={`min-w-0 flex-1 flex-col ${paying ? "hidden lg:flex" : "flex"}`}>
+                        <div className="flex gap-2 border-b border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-950">
+                            <ProductSearch index={index} inputRef={searchRef} onPick={addProduct} onUnknown={unknownCode} onMoveRow={moveRow} onDeleteRow={() => selected && removeRow(selected)} />
+                            <button type="button" onClick={() => { setLastScan(""); setDialog("camera"); }} aria-label="Scan dengan kamera" title="Scan barcode atau QR dengan kamera" className={`${side} lg:hidden`}>
+                                <IconCamera size={20} />
+                            </button>
+                            {kantinProducts.length > 0 && (
+                                <button type="button" onClick={() => setDialog("kantin")} className={side}>
+                                    <IconToolsKitchen2 size={18} />
+                                    <span className="hidden sm:inline">Menu Kantin</span>
+                                </button>
                             )}
-                        </span>
-                    </button>
-                </div>
-
-                {/* Left Panel - Products */}
-                <div
-                    data-tour="pos-products"
-                    className={`flex-1 bg-slate-100 dark:bg-slate-950 overflow-hidden ${
-                        mobileView !== "products"
-                            ? "hidden lg:flex lg:flex-col"
-                            : "flex flex-col"
-                    }`}
-                >
-                    <ProductGrid
-                        products={allProducts}
-                        categories={categories}
-                        selectedCategory={selectedCategory}
-                        onCategoryChange={(categoryId) =>
-                            setSelectedCategory(
-                                categoryId === null ? null : Number(categoryId)
-                            )
-                        }
-                        searchQuery={searchQuery}
-                        onSearchChange={setSearchQuery}
-                        isSearching={isSearching}
-                        onAddToCart={handleAddToCart}
-                        addingProductId={addingProductId}
-                        searchInputRef={searchInputRef}
-                    />
-                </div>
-
-                {/* Right Panel - Cart & Payment */}
-                <div
-                        className={`w-full min-w-0 flex-1 lg:flex-none lg:w-[420px] xl:w-[480px] flex flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 min-h-0 overflow-hidden ${
-                        mobileView !== "cart" ? "hidden lg:flex" : "flex"
-                    }`}
-                >
-                    {/* Customer Select - Fixed */}
-                    <div
-                        data-tour="pos-customer"
-                        className="min-w-0 p-3 border-b border-slate-200 dark:border-slate-800 flex-shrink-0"
-                    >
-                        <CustomerSelect
-                            customers={customers}
-                            selected={selectedCustomer}
-                            onSelect={setSelectedCustomer}
-                            placeholder="Pilih pelanggan..."
-                            error={errors?.customer_id}
-                            label="Pelanggan"
-                            tierOptions={loyaltyTierOptions}
-                        />
-                    </div>
-
-                    {/* Held Transactions & Alerts */}
-                    {heldCarts.length > 0 && (
-                        <div className="p-3 border-b border-slate-200 dark:border-slate-800">
-                            <HeldTransactions
-                                heldCarts={heldCarts}
-                                hasActiveCart={carts.length > 0}
-                            />
                         </div>
-                    )}
-
-                    {/* Cart Items - Scrollable */}
-                    <div data-tour="pos-cart" className="flex-1 overflow-y-auto min-h-0">
-                        {/* Hold Button - at top of cart section */}
-                        {carts.length > 0 && (
-                            <div className="p-3 border-b border-slate-200 dark:border-slate-800">
-                                <HoldButton
-                                    hasItems={carts.length > 0}
-                                    onHold={handleHoldCart}
-                                    isHolding={isHolding}
-                                />
+                        <ShoppingTable
+                            items={items}
+                            pricing={pricing}
+                            busy={busy}
+                            selected={selected}
+                            onSelect={setSelected}
+                            onQty={cart.setQty}
+                            onRemove={removeRow}
+                            onScan={scanCode}
+                            onDone={focusSearch}
+                        />
+                        <div className="flex items-center gap-3 border-t border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 lg:hidden">
+                            <div className="min-w-0 flex-1">
+                                <p className="text-xs text-slate-500">{itemCount} barang</p>
+                                <p className="truncate text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{rupiah(payable)}</p>
                             </div>
-                        )}
+                            <button type="button" aria-label="Tahan belanja" onClick={items.length ? holdCart : () => setDialog("held")} className={side}>
+                                <IconPlayerPause size={18} />
+                                {held.length > 0 && held.length}
+                            </button>
+                            <button type="button" disabled={!items.length} onClick={() => setPaying(true)} className="h-11 rounded-lg bg-primary-600 px-5 text-base font-semibold text-white disabled:opacity-40">Bayar</button>
+                        </div>
+                    </section>
 
-                        <div className="p-3 border-b border-slate-200 dark:border-slate-800">
-                            <div className="flex items-center justify-between mb-3">
-                                <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                    <IconShoppingCart size={16} />
-                                    Keranjang
-                                </h3>
-                                {carts.length > 0 && (
-                                    <span className="px-2.5 py-0.5 text-xs font-bold bg-primary-100 text-primary-700 dark:bg-primary-900/50 dark:text-primary-300 rounded-full whitespace-nowrap">
-                                        {cartCount} item
-                                    </span>
+                    {/* Kanan: total dan pembayaran */}
+                    <aside className={`w-full min-w-0 flex-col border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 lg:w-[340px] lg:flex-none lg:border-l xl:w-[380px] ${paying ? "flex" : "hidden lg:flex"}`}>
+                        <div className="border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
+                            <div className="flex items-center justify-between text-sm text-slate-600 dark:text-slate-400">
+                                <button type="button" onClick={() => setPaying(false)} className="-ml-1 flex h-9 items-center gap-1 font-medium text-primary-600 dark:text-primary-400 lg:hidden"><IconChevronLeft size={18} /> Barang</button>
+                                <span className="hidden font-medium lg:inline">Total</span>
+                                <span>{itemCount} barang</span>
+                            </div>
+                            <p aria-live="polite" className="text-right text-[42px] font-bold leading-tight tabular-nums text-slate-900 dark:text-white">{rupiah(payable)}</p>
+                            {extras.length > 0 && !busy && (
+                                <dl className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-400">
+                                    <div className="flex justify-between"><dt>Jumlah harga barang</dt><dd className="tabular-nums">{rupiah(summary.base_subtotal)}</dd></div>
+                                    {extras.map(([name, amount]) => (
+                                        <div key={name} className="flex justify-between"><dt>{name}</dt><dd className="tabular-nums">{amount < 0 ? "-" : "+"}{rupiah(Math.abs(amount))}</dd></div>
+                                    ))}
+                                </dl>
+                            )}
+                        </div>
+
+                        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+                            <CustomerSelect customers={customers} selected={customer} onSelect={setCustomer} open={customerOpen} onOpenChange={setCustomerOpen} required={needsCustomer} error={errors?.customer_id} tierOptions={loyaltyTierOptions} />
+
+                            <div data-tour="pos-payment" className="space-y-1.5">
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    {mainMethods.map((option) => (
+                                        <button key={option.value} type="button" onClick={() => chooseMethod(option.value)} className={payButton(!payLater && !splitMode && method === option.value)}>{option.label}</button>
+                                    ))}
+                                    <button type="button" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)} className={payButton(Boolean(otherActive))}>{otherActive ?? "Lainnya"}</button>
+                                </div>
+                                {showOthers && (
+                                    <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 p-1.5 dark:bg-slate-800">
+                                        {otherMethods.map((option) => <button key={option.value} type="button" onClick={() => chooseMethod(option.value)} className={payButton(false)}>{option.label}</button>)}
+                                        <button type="button" onClick={chooseSplit} className={payButton(false)}>Bayar Campuran</button>
+                                        <button type="button" onClick={choosePayLater} className={payButton(false)}>Bayar Nanti (Nota)</button>
+                                    </div>
                                 )}
                             </div>
 
-                            {carts.length > 0 ? (
-                                <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
-                                    {carts.map((item) => (
-                                        (() => {
-                                            const pricingItem =
-                                                pricingItemsByCartId[item.id];
-                                            const baseLineTotal = Number(
-                                                pricingItem?.line_base_total ??
-                                                    item.price ??
-                                                    0
-                                            );
-                                            const effectiveLineTotal = Number(
-                                                pricingItem?.line_total ??
-                                                    item.price ??
-                                                    0
-                                            );
-                                            const effectiveUnitPrice = Number(
-                                                pricingItem?.effective_unit_price ??
-                                                    item.product?.sell_price ??
-                                                    0
-                                            );
-                                            const baseUnitPrice = Number(
-                                                pricingItem?.base_unit_price ??
-                                                    item.product?.sell_price ??
-                                                    0
-                                            );
-                                            const pricingRule =
-                                                pricingItem?.pricing_rule;
-
-                                            return (
-                                        <div
-                                            key={item.id}
-                                            className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 group"
-                                        >
-                                            <div className="w-10 h-10 rounded-lg bg-slate-200 dark:bg-slate-700 overflow-hidden flex-shrink-0">
-                                                {item.product?.image ? (
-                                                    <img
-                                                        src={getProductImageUrl(
-                                                            item.product.image
-                                                        )}
-                                                        alt={item.product.title}
-                                                        className="w-full h-full object-cover"
-                                                    />
-                                                ) : (
-                                                    <div className="w-full h-full flex items-center justify-center">
-                                                        <IconShoppingCart
-                                                            size={14}
-                                                            className="text-slate-400"
-                                                        />
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <p className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
-                                                    {item.product?.title ||
-                                                        "Produk"}
-                                                </p>
-                                                <div className="text-xs text-slate-500">
-                                                    {pricingRule &&
-                                                        effectiveUnitPrice <
-                                                            baseUnitPrice && (
-                                                            <p className="line-through text-slate-400">
-                                                                {formatPrice(
-                                                                    baseUnitPrice
-                                                                )}{" "}
-                                                                × {item.qty}
-                                                            </p>
-                                                        )}
-                                                    <p>
-                                                        {formatPrice(
-                                                            effectiveUnitPrice
-                                                        )}{" "}
-                                                        × {item.qty}
-                                                    </p>
-                                                    {pricingRule && (
-                                                        <p className="mt-0.5 text-[11px] font-medium text-rose-500">
-                                                            {pricingRule.name}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-1">
-                                                <button
-                                                    onClick={() =>
-                                                        handleUpdateQty(
-                                                            item.id,
-                                                            Math.max(
-                                                                1,
-                                                                item.qty - 1
-                                                            )
-                                                        )
-                                                    }
-                                                    disabled={item.qty <= 1}
-                                                    className="w-6 h-6 rounded flex items-center justify-center bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-300 disabled:opacity-50 text-xs"
-                                                >
-                                                    -
-                                                </button>
-                                                <span className="w-6 text-center text-xs font-medium">
-                                                    {item.qty}
-                                                </span>
-                                                <button
-                                                    onClick={() =>
-                                                        handleUpdateQty(
-                                                            item.id,
-                                                            item.qty + 1
-                                                        )
-                                                    }
-                                                    className="w-6 h-6 rounded flex items-center justify-center bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-300 text-xs"
-                                                >
-                                                    +
-                                                </button>
-                                                <button
-                                                    onClick={() =>
-                                                        handleRemoveFromCart(
-                                                            item.id
-                                                        )
-                                                    }
-                                                    className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-danger-500 hover:bg-danger-50 dark:hover:bg-danger-950/50 ml-1"
-                                                >
-                                                    <IconTrash size={12} />
-                                                </button>
-                                            </div>
-                                            <p className="text-xs font-semibold text-primary-600 dark:text-primary-400 w-16 text-right">
-                                                {formatPrice(
-                                                    effectiveLineTotal
-                                                )}
-                                            </p>
-                                        </div>
-                                            );
-                                        })()
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="py-6 text-center">
-                                    <IconShoppingCart
-                                        size={32}
-                                        className="mx-auto text-slate-300 dark:text-slate-600 mb-2"
-                                    />
-                                    <p className="text-sm text-slate-400">
-                                        Keranjang kosong
-                                    </p>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Payment Details - Scrollable */}
-                        <div data-tour="pos-payment" className="p-3 space-y-4">
-                            {/* Pay later toggle */}
-                            <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-                                <div>
-                                    <p className="text-sm font-semibold text-slate-800 dark:text-white">
-                                        Bayar Belakangan (Nota Barang)
-                                    </p>
-                                    <p className="text-xs text-slate-500">
-                                        Tidak perlu bayar sekarang, catat sebagai piutang.
-                                    </p>
-                                </div>
-                                <label className="inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        className="sr-only"
-                                        checked={payLater}
-                                        onChange={(e) => {
-                                            setPayLater(e.target.checked);
-                                            if (e.target.checked) {
-                                                setSelectedBankAccount(null);
-                                                setPaymentMethod("cash");
-                                            }
-                                        }}
-                                    />
-                                    <span
-                                        className={`w-11 h-6 flex items-center bg-slate-300 rounded-full p-1 transition ${
-                                            payLater ? "bg-primary-500" : ""
-                                        }`}
-                                    >
-                                        <span
-                                            className={`bg-white w-4 h-4 rounded-full shadow transform transition ${
-                                                payLater ? "translate-x-5" : ""
-                                            }`}
+                            {isCash && (
+                                <div className="space-y-1.5">
+                                    <label className="block">
+                                        <span className={label}>Uang diterima</span>
+                                        <input
+                                            ref={cashRef}
+                                            type="text"
+                                            inputMode="numeric"
+                                            value={formatNumberId(cashInput)}
+                                            onChange={(event) => setCashInput(digits(event))}
+                                            onFocus={(event) => event.target.select()}
+                                            onKeyDown={(event) => {
+                                                if (event.key !== "Enter") return;
+                                                // 8 angka atau lebih berarti scanner menembak saat kursor di sini, bukan uang.
+                                                if (cashInput.length >= 8) {
+                                                    scanCode(cashInput);
+                                                    setCashInput("");
+                                                } else submitRef.current?.focus();
+                                            }}
+                                            placeholder="0"
+                                            className="h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-right text-2xl font-semibold tabular-nums text-slate-900 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                                         />
-                                    </span>
-                                </label>
-                            </div>
-
-                            {payLater && (
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
-                                        Tanggal Jatuh Tempo
                                     </label>
-                                    <input
-                                        type="date"
-                                        value={dueDate}
-                                        onChange={(e) => setDueDate(e.target.value)}
-                                        className="w-full h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-                                    />
-                                </div>
-                            )}
-
-                            {/* Order details */}
-                            <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
-                                <p className="text-sm font-semibold text-slate-800 dark:text-white">
-                                    Detail Pesanan
-                                </p>
-
-                                <div>
-                                    <label className="mb-2 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                                        Tipe Pesanan
-                                    </label>
-                                    <div className="grid grid-cols-3 gap-2">
-                                        {[
-                                            { value: "in_store", label: "Di Tempat" },
-                                            { value: "takeaway", label: "Bawa Pulang" },
-                                            { value: "delivery", label: "Diantar" },
-                                        ].map((type) => (
-                                            <button
-                                                key={type.value}
-                                                type="button"
-                                                onClick={() => handleOrderTypeChange(type.value)}
-                                                className={`min-h-10 rounded-lg px-1 py-2 text-xs font-semibold transition-all ${
-                                                    orderType === type.value
-                                                        ? "bg-primary-500 text-white"
-                                                        : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
-                                                }`}
-                                            >
-                                                {type.label}
+                                    <div className="grid grid-cols-4 gap-1.5">
+                                        {quickCash.map((amount, i) => (
+                                            <button key={amount} type="button" onClick={() => { setCashInput(String(amount)); submitRef.current?.focus(); }} className="h-9 rounded-lg border border-slate-300 bg-white text-xs font-semibold tabular-nums text-slate-700 hover:border-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                                {i === 0 ? "Uang pas" : formatNumberId(amount)}
                                             </button>
                                         ))}
                                     </div>
-                                </div>
-
-                                {isDelivery && (
-                                    <div>
-                                        <label className="mb-2 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                                            Ongkos Kirim
-                                        </label>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
-                                                Rp
-                                            </span>
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                value={shippingInput}
-                                                onChange={(e) =>
-                                                    setShippingInput(e.target.value.replace(/[^\d]/g, ""))
-                                                }
-                                                placeholder="0"
-                                                className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                            />
-                                        </div>
-                                        <div className="mt-2 grid grid-cols-4 gap-2">
-                                            {[10000, 15000, 20000, 25000].map((amt) => (
-                                                <button
-                                                    key={amt}
-                                                    type="button"
-                                                    onClick={() => setShippingInput(String(amt))}
-                                                    className={`min-h-9 rounded-lg px-1 py-1.5 text-[11px] font-medium transition-all ${
-                                                        Number(shippingInput) === amt
-                                                            ? "bg-primary-500 text-white"
-                                                            : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
-                                                    }`}
-                                                >
-                                                    {formatPrice(amt)}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div>
-                                    <label className="mb-2 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                                        Diskon Manual (Rp)
-                                    </label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
-                                            Rp
+                                    <div className="flex items-baseline justify-between pt-1">
+                                        <span className="text-sm text-slate-600 dark:text-slate-400">{cashInput && change < 0 ? "Kurang" : "Kembalian"}</span>
+                                        <span className={`text-3xl font-bold tabular-nums ${!cashInput || !payable ? "text-slate-400" : change < 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+                                            {rupiah(cashInput && payable ? Math.abs(change) : 0)}
                                         </span>
-                                        <input
-                                            type="text"
-                                            inputMode="numeric"
-                                            value={discountInput}
-                                            onChange={(e) =>
-                                                setDiscountInput(e.target.value.replace(/[^\d]/g, ""))
-                                            }
-                                            placeholder="0"
-                                            className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                        />
                                     </div>
                                 </div>
+                            )}
 
-                                <div>
-                                    <label className="mb-2 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                                        Catatan
-                                    </label>
-                                    <textarea
-                                        value={orderNote}
-                                        onChange={(e) => setOrderNote(e.target.value)}
-                                        rows={2}
-                                        maxLength={1000}
-                                        placeholder="Catatan pesanan (opsional)"
-                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Payment Method Selection */}
-                            <div>
-                                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
-                                    Metode Pembayaran
+                            {!payLater && !splitMode && method === "qris_manual" && <p className="text-sm text-slate-600 dark:text-slate-400">Pelanggan scan QRIS koperasi. Cek uangnya sudah masuk, baru tekan Bayar.</p>}
+                            {!payLater && !splitMode && method === "bank_transfer" && (
+                                <label className="block">
+                                    <span className={label}>Rekening tujuan</span>
+                                    <select value={bankAccountId} onChange={(event) => setBankAccountId(event.target.value)} className={field}>
+                                        <option value="">Pilih rekening</option>
+                                        {bankAccounts.map((bank) => <option key={bank.id} value={bank.id}>{bank.bank_name} - {bank.account_number}</option>)}
+                                    </select>
                                 </label>
-                                <div className="grid grid-cols-2 gap-2">
-                                    {paymentOptions.map((method) => (
-                                        <button
-                                            key={method.value}
-                                            onClick={() =>
-                                                !payLater &&
-                                                setPaymentMethod(method.value)
-                                            }
-                                            disabled={payLater}
-                                            className={`p-3 rounded-xl border-2 transition-all flex items-center gap-2 ${
-                                                paymentMethod === method.value && !payLater
-                                                    ? "border-primary-500 bg-primary-50 dark:bg-primary-950/30"
-                                                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
-                                            } ${payLater ? "opacity-50 cursor-not-allowed" : ""}`}
-                                        >
-                                            <div
-                                                className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                                                    paymentMethod ===
-                                                        method.value &&
-                                                    !payLater
-                                                        ? "bg-primary-500 text-white"
-                                                        : "bg-slate-100 dark:bg-slate-800 text-slate-500"
-                                                }`}
-                                            >
-                                                {method.value === "cash" ? (
-                                                    <IconCash size={16} />
-                                                ) : method.value ===
-                                                  "bank_transfer" ? (
-                                                    <IconBuildingBank
-                                                        size={16}
-                                                    />
-                                                ) : (
-                                                    <IconCreditCard size={16} />
-                                                )}
-                                            </div>
-                                            <div className="text-left">
-                                                <p
-                                                    className={`text-sm font-semibold ${
-                                                        paymentMethod ===
-                                                        method.value
-                                                            ? "text-primary-700 dark:text-primary-300"
-                                                            : "text-slate-700 dark:text-slate-300"
-                                                    }`}
-                                                >
-                                                    {method.label}
-                                                </p>
-                                            </div>
-                                        </button>
-                                    ))}
-                                </div>
-                                {!payLater && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (splitMode) {
-                                                resetSplitTenders();
-                                            } else {
-                                                setSplitMode(true);
-                                                setSplitTenders([
-                                                    { ...emptyTender, method: "cash" },
-                                                    { ...emptyTender },
-                                                ]);
-                                            }
-                                        }}
-                                        className={`mt-2 w-full rounded-xl border-2 border-dashed p-2 text-xs font-semibold transition-colors ${
-                                            splitMode
-                                                ? "border-primary-400 bg-primary-50 text-primary-700 dark:border-primary-700 dark:bg-primary-950/30 dark:text-primary-300"
-                                                : "border-slate-300 text-slate-500 hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:text-slate-400"
-                                        }`}
-                                    >
-                                        {splitMode
-                                            ? "Batalkan Bayar Campuran"
-                                            : "Bayar Campuran (2 cara bayar)"}
-                                    </button>
-                                )}
-                            </div>
-
-                            {/* Split tender rows */}
-                            {splitMode && !payLater && (
-                                <div className="space-y-3 rounded-2xl border border-primary-100 bg-primary-50/50 p-3 dark:border-primary-900/50 dark:bg-primary-950/20">
-                                    <div className="flex items-center justify-between">
-                                        <p className="text-sm font-semibold text-slate-800 dark:text-white">
-                                            Bayar Campuran
-                                        </p>
-                                        <span
-                                            className={`text-xs font-semibold ${
-                                                splitRemaining === 0
-                                                    ? "text-success-600 dark:text-success-400"
-                                                    : "text-amber-600 dark:text-amber-400"
-                                            }`}
-                                        >
-                                            {splitRemaining === 0
-                                                ? "Lengkap"
-                                                : `Sisa ${formatPrice(splitRemaining)}`}
-                                        </span>
-                                    </div>
-                                    {splitTenders.map((tender, index) => (
-                                        <div
-                                            key={index}
-                                            className="space-y-2 rounded-xl bg-white p-3 dark:bg-slate-900"
-                                        >
-                                            <select
-                                                value={tender.method}
-                                                onChange={(e) =>
-                                                    updateSplitTender(index, {
-                                                        method: e.target.value,
-                                                        bank_account_id: null,
-                                                    })
-                                                }
-                                                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                            >
-                                                <option value="">
-                                                    Pilih metode...
-                                                </option>
-                                                {paymentOptions.filter((option) => option.value !== "potong_gaji").map((option) => (
-                                                    <option
-                                                        key={option.value}
-                                                        value={option.value}
-                                                    >
-                                                        {option.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            {tender.method && (
-                                                <div className="relative">
-                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-                                                        Rp
-                                                    </span>
-                                                    <input
-                                                        type="text"
-                                                        inputMode="numeric"
-                                                        value={tender.amount}
-                                                        onChange={(e) =>
-                                                            updateSplitTender(
-                                                                index,
-                                                                {
-                                                                    amount:
-                                                                        e.target.value.replace(
-                                                                            /[^\d]/g,
-                                                                            ""
-                                                                        ) || "",
-                                                                }
-                                                            )
-                                                        }
-                                                        placeholder="Nominal"
-                                                        className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-sm font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                                    />
-                                                </div>
-                                            )}
-                                            {tender.method === "cash" && (
-                                                <input
-                                                    type="text"
-                                                    inputMode="numeric"
-                                                    value={tender.cash_received}
-                                                    onChange={(e) =>
-                                                        updateSplitTender(index, {
-                                                            cash_received:
-                                                                e.target.value.replace(
-                                                                    /[^\d]/g,
-                                                                    ""
-                                                                ) || "",
-                                                        })
-                                                    }
-                                                    placeholder="Uang diterima (opsional)"
-                                                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                                />
-                                            )}
-                                            {tender.method === "cash" && Number(tender.cash_received) > Number(tender.amount) && (
-                                                <p className="text-right text-xs font-semibold text-success-600 dark:text-success-400">
-                                                    Kembalian {formatPrice(tender.cash_received - tender.amount)}
-                                                </p>
-                                            )}
-                                            {tender.method === "bank_transfer" &&
-                                                bankAccounts.length > 0 && (
-                                                    <select
-                                                        value={
-                                                            tender.bank_account_id ?? ""
-                                                        }
-                                                        onChange={(e) =>
-                                                            updateSplitTender(index, {
-                                                                bank_account_id:
-                                                                    Number(
-                                                                        e.target.value
-                                                                    ) || null,
-                                                            })
-                                                        }
-                                                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                                                    >
-                                                        <option value="">
-                                                            Pilih rekening...
-                                                        </option>
-                                                        {bankAccounts.map(
-                                                            (bank) => (
-                                                                <option
-                                                                    key={bank.id}
-                                                                    value={bank.id}
-                                                                >
-                                                                    {
-                                                                        bank.bank_name
-                                                                    }{" "}
-                                                                    -{" "}
-                                                                    {
-                                                                        bank.account_number
-                                                                    }
-                                                                </option>
-                                                            )
-                                                        )}
-                                                    </select>
-                                                )}
-                                        </div>
-                                    ))}
-                                </div>
+                            )}
+                            {payLater && (
+                                <label className="block">
+                                    <span className={label}>Tanggal jatuh tempo</span>
+                                    <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={field} />
+                                </label>
+                            )}
+                            {splitMode && (
+                                <SplitTenders
+                                    tenders={tenders}
+                                    options={[...mainMethods, ...otherMethods].filter((option) => option.value !== "potong_gaji")}
+                                    bankAccounts={bankAccounts}
+                                    remaining={splitRemaining}
+                                    onChange={(i, patch) => setTenders((now) => now.map((tender, n) => (n === i ? { ...tender, ...patch } : tender)))}
+                                />
                             )}
 
-                            {/* Bank Selector - Only for bank_transfer */}
-                            {paymentMethod === "bank_transfer" &&
-                                bankAccounts.length > 0 &&
-                                !payLater && (
-                                    <div>
-                                        <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
-                                            Rekening Tujuan
-                                        </label>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            {bankAccounts.map((bank) => {
-                                                const isActive =
-                                                    selectedBankAccount?.id ===
-                                                    bank.id;
-                                                return (
-                                                    <button
-                                                        key={bank.id}
-                                                        onClick={() =>
-                                                            setSelectedBankAccount(
-                                                                bank
-                                                            )
-                                                        }
-                                                        className={`p-3 rounded-xl border-2 transition-colors flex items-center gap-3 text-left ${
-                                                            isActive
-                                                                ? "border-primary-500 bg-primary-50 dark:bg-primary-950/30"
-                                                                : "border-slate-200 dark:border-slate-700 hover:border-primary-200 dark:hover:border-primary-800"
-                                                        }`}
-                                                    >
-                                                        <div className="w-10 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden">
-                                                            {bank.logo_url ? (
-                                                                <img
-                                                                    src={
-                                                                        bank.logo_url
-                                                                    }
-                                                                    alt={
-                                                                        bank.bank_name
-                                                                    }
-                                                                    className="max-w-full max-h-full object-contain"
-                                                                />
-                                                            ) : (
-                                                                <IconBuildingBank
-                                                                    size={18}
-                                                                    className="text-slate-500"
-                                                                />
-                                                            )}
-                                                        </div>
-                                                        <div className="flex-1">
-                                                            <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                                                                {
-                                                                    bank.bank_name
-                                                                }
-                                                            </p>
-                                                            <p className="text-xs text-slate-600 dark:text-slate-400">
-                                                                {
-                                                                    bank.account_number
-                                                                }
-                                                            </p>
-                                                            <p className="text-[11px] text-slate-500 dark:text-slate-500">
-                                                                a.n.{" "}
-                                                                {
-                                                                    bank.account_name
-                                                                }
-                                                            </p>
-                                                        </div>
-                                                        {isActive && (
-                                                            <span className="text-[11px] font-semibold text-primary-600">
-                                                                Dipilih
-                                                            </span>
-                                                        )}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                )}
-
-                            {/* Cash payment stays next to its quick amount actions. */}
-                            {isCashPayment && (
-                                <div className="space-y-3 rounded-2xl border border-primary-100 bg-primary-50/50 p-3 dark:border-primary-900/50 dark:bg-primary-950/20">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <div>
-                                            <p className="text-sm font-semibold text-slate-800 dark:text-white">
-                                                Pembayaran Tunai
-                                            </p>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                Total tagihan {formatPrice(payable)}
-                                            </p>
-                                        </div>
-                                        {cash < payable && payable > 0 && (
-                                            <span className="text-right text-xs font-semibold text-amber-600 dark:text-amber-400">
-                                                Kurang {formatPrice(payable - cash)}
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <div>
-                                        <label className="mb-2 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                                            Jumlah Bayar
-                                        </label>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
-                                                Rp
-                                            </span>
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                value={cashInput}
-                                                onChange={(e) =>
-                                                    setCashInput(e.target.value.replace(/[^\d]/g, ""))
-                                                }
-                                                placeholder="0"
-                                                className="h-12 w-full rounded-xl border border-primary-200 bg-white pl-10 pr-4 text-lg font-semibold text-slate-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-primary-800 dark:bg-slate-900 dark:text-slate-200"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <div className="mb-2 flex items-center justify-between">
-                                            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                                                Nominal Cepat
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() => setCashInput(String(payable))}
-                                                className="text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400"
-                                            >
-                                                Uang pas
-                                            </button>
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                            {quickCashAmounts.map((amount) => (
-                                                <button
-                                                    key={amount}
-                                                    type="button"
-                                                    onClick={() => setCashInput(String(amount))}
-                                                    className={`min-h-10 rounded-lg px-1 py-2 text-xs font-semibold transition-all ${
-                                                        Number(cashInput) === amount
-                                                            ? "bg-primary-500 text-white"
-                                                            : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
-                                                    }`}
-                                                >
-                                                    {formatPrice(amount)}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <div className={`flex items-center justify-between rounded-xl p-3 ${
-                                        cash >= payable && payable > 0
-                                            ? "bg-success-100/70 dark:bg-success-950/30"
-                                            : "bg-white/70 dark:bg-slate-900/50"
-                                    }`}>
-                                        <span className="text-sm text-slate-600 dark:text-slate-400">
-                                            Kembalian
-                                        </span>
-                                        <span className={`text-lg font-bold ${
-                                            cash >= payable && payable > 0
-                                                ? "text-success-600 dark:text-success-400"
-                                                : "text-slate-400"
-                                        }`}>
-                                            {formatPrice(Math.max(cash - payable, 0))}
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Discount Input */}
-                            {promoDiscount > 0 && (
-                                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/40 dark:bg-emerald-950/20">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div>
-                                            <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                                                Promo otomatis aktif
-                                            </p>
-                                            <p className="text-xs text-emerald-600/80 dark:text-emerald-400/80">
-                                                Harga item sudah disesuaikan berdasarkan rule promo yang berlaku.
-                                            </p>
-                                        </div>
-                                        <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
-                                            -{formatPrice(promoDiscount)}
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
-
-                            {selectedCustomer?.is_loyalty_member && (
-                                <div className="rounded-xl border border-primary-200 bg-primary-50 p-3 dark:border-primary-900/40 dark:bg-primary-950/20">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div>
-                                            <p className="text-sm font-semibold text-primary-700 dark:text-primary-300">
-                                                Loyalty Member
-                                            </p>
-                                            <p className="text-xs text-primary-600/80 dark:text-primary-400/80">
-                                                Tier {selectedCustomer.loyalty_tier} | saldo{" "}
-                                                {pricingPreview?.summary
-                                                    ?.available_loyalty_points ??
-                                                    0}{" "}
-                                                poin
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {selectedCustomer?.is_loyalty_member && (
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
-                                        Redeem Poin
+                            <details className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+                                <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300">Diskon, catatan, pengiriman</summary>
+                                <div className="space-y-2.5 px-3 pb-3">
+                                    <label className="block">
+                                        <span className={label}>Diskon (Rp)</span>
+                                        <input type="text" inputMode="numeric" placeholder="0" value={formatNumberId(discountInput)} onChange={(event) => setDiscountInput(digits(event))} className={`${field} text-right tabular-nums`} />
                                     </label>
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        value={redeemPointsInput}
-                                        onChange={(e) =>
-                                            setRedeemPointsInput(
-                                                e.target.value.replace(
-                                                    /[^\d]/g,
-                                                    ""
-                                                )
-                                            )
-                                        }
-                                        placeholder={`Maks ${
-                                            pricingPreview?.summary
-                                                ?.available_loyalty_points ?? 0
-                                        } poin`}
-                                        className="w-full h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-                                    />
-                                </div>
-                            )}
-
-                            {selectedCustomer?.is_loyalty_member &&
-                                (pricingPreview?.eligible_vouchers || [])
-                                    .length > 0 && (
-                                    <div>
-                                        <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
-                                            Voucher Customer
-                                        </label>
-                                        <select
-                                            value={selectedVoucherId}
-                                            onChange={(e) =>
-                                                setSelectedVoucherId(
-                                                    e.target.value
-                                                )
-                                            }
-                                            className="w-full h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-                                        >
-                                            <option value="">
-                                                Tanpa voucher
-                                            </option>
-                                            {(
-                                                pricingPreview?.eligible_vouchers ||
-                                                []
-                                            ).map((voucher) => (
-                                                <option
-                                                    key={voucher.id}
-                                                    value={voucher.id}
-                                                >
-                                                    {voucher.code} -{" "}
-                                                    {voucher.name}
-                                                </option>
-                                            ))}
+                                    <label className="block">
+                                        <span className={label}>Catatan</span>
+                                        <input type="text" maxLength={1000} placeholder="Opsional" value={orderNote} onChange={(event) => setOrderNote(event.target.value)} className={field} />
+                                    </label>
+                                    <label className="block">
+                                        <span className={label}>Tipe pesanan</span>
+                                        <select value={orderType} onChange={(event) => { setOrderType(event.target.value); if (event.target.value !== "delivery") setShippingInput(""); }} className={field}>
+                                            {ORDER_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
                                         </select>
-                                    </div>
-                                )}
-
-                        </div>
-                    </div>
-
-                    {/* Summary & Submit - Fixed at bottom */}
-                    <div className="flex-shrink-0 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 p-3">
-                        {/* Summary Row */}
-                        <div className="flex justify-between items-center mb-2 text-sm">
-                            <span className="text-slate-500">Subtotal Dasar</span>
-                            <span className="font-medium">
-                                {formatPrice(baseSubtotal)}
-                            </span>
-                        </div>
-                        {promoDiscount > 0 && (
-                            <div className="flex justify-between items-center mb-2 text-sm">
-                                <span className="text-slate-500">
-                                    Promo Otomatis
-                                </span>
-                                <span className="text-emerald-600">
-                                    -{formatPrice(promoDiscount)}
-                                </span>
-                            </div>
-                        )}
-                        {(pricingPreview?.applied_groups || []).length > 0 && (
-                            <div className="mb-3 rounded-xl border border-slate-200 bg-white/70 p-2 dark:border-slate-700 dark:bg-slate-900/60">
-                                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                    Grup Promo Aktif
-                                </div>
-                                <div className="space-y-1.5">
-                                    {(pricingPreview?.applied_groups || []).map(
-                                        (group) => (
-                                            <div
-                                                key={group.key}
-                                                className="flex items-center justify-between text-xs"
-                                            >
-                                                <span className="truncate pr-3 text-slate-600 dark:text-slate-300">
-                                                    {group.label}
-                                                </span>
-                                                <span className="font-medium text-emerald-600">
-                                                    -{formatPrice(group.discount_total)}
-                                                </span>
-                                            </div>
-                                        )
+                                    </label>
+                                    {orderType === "delivery" && (
+                                        <label className="block">
+                                            <span className={label}>Ongkos kirim (Rp)</span>
+                                            <input type="text" inputMode="numeric" placeholder="0" value={formatNumberId(shippingInput)} onChange={(event) => setShippingInput(digits(event))} className={`${field} text-right tabular-nums`} />
+                                        </label>
+                                    )}
+                                    {customer?.is_loyalty_member && (
+                                        <label className="block">
+                                            <span className={label}>Tukar poin (ada {summary.available_loyalty_points ?? 0})</span>
+                                            <input type="text" inputMode="numeric" placeholder="0" value={redeemPointsInput} onChange={(event) => setRedeemPointsInput(digits(event))} className={`${field} text-right tabular-nums`} />
+                                        </label>
+                                    )}
+                                    {(pricing?.eligible_vouchers || []).length > 0 && (
+                                        <label className="block">
+                                            <span className={label}>Voucher</span>
+                                            <select value={voucherId} onChange={(event) => setVoucherId(event.target.value)} className={field}>
+                                                <option value="">Tanpa voucher</option>
+                                                {pricing.eligible_vouchers.map((voucher) => <option key={voucher.id} value={voucher.id}>{voucher.code} - {voucher.name}</option>)}
+                                            </select>
+                                        </label>
                                     )}
                                 </div>
-                            </div>
-                        )}
-                        {voucherDiscount > 0 && (
-                            <div className="flex justify-between items-center mb-2 text-sm">
-                                <span className="text-slate-500">Voucher</span>
-                                <span className="text-primary-600">
-                                    -{formatPrice(voucherDiscount)}
-                                </span>
-                            </div>
-                        )}
-                        {loyaltyDiscount > 0 && (
-                            <div className="flex justify-between items-center mb-2 text-sm">
-                                <span className="text-slate-500">
-                                    Redeem Poin
-                                </span>
-                                <span className="text-primary-600">
-                                    -{formatPrice(loyaltyDiscount)}
-                                </span>
-                            </div>
-                        )}
-                        {discount > 0 && (
-                            <div className="flex justify-between items-center mb-2 text-sm">
-                                <span className="text-slate-500">Diskon Manual</span>
-                                <span className="text-danger-500">
-                                    -{formatPrice(discount)}
-                                </span>
-                            </div>
-                        )}
-                        {shipping > 0 && (
-                            <div className="flex justify-between items-center mb-2 text-sm">
-                                <span className="text-slate-500">Ongkir</span>
-                                <span className="font-medium">
-                                    +{formatPrice(shipping)}
-                                </span>
-                            </div>
-                        )}
-                        {taxTotal > 0 && (
-                            <div className="flex justify-between items-center mb-2 text-sm">
-                                <span className="text-slate-500">PPN</span>
-                                <span className="font-medium">
-                                    +{formatPrice(taxTotal)}
-                                </span>
-                            </div>
-                        )}
-                        <div className="flex justify-between items-center mb-3">
-                            <span className="font-semibold text-slate-800 dark:text-white">
-                                Total
-                            </span>
-                            <span className="text-xl font-bold text-primary-600 dark:text-primary-400">
-                                {formatPrice(payable)}
-                            </span>
+                            </details>
                         </div>
 
-                        {isCashPayment &&
-                            cash >= payable &&
-                            payable > 0 && (
-                                <div className="flex justify-between items-center mb-3 p-2 rounded-lg bg-success-50 dark:bg-success-950/30">
-                                    <span className="text-sm text-success-700 dark:text-success-400">
-                                        Kembalian
-                                    </span>
-                                    <span className="font-bold text-success-600">
-                                        {formatPrice(cash - payable)}
-                                    </span>
-                                </div>
-                            )}
+                        <div className="border-t border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                            <button
+                                ref={submitRef}
+                                type="button"
+                                onClick={submit}
+                                disabled={!items.length || submitting}
+                                className="flex h-14 w-full items-center justify-center gap-2 rounded-lg bg-primary-600 text-lg font-bold text-white hover:bg-primary-700 focus:outline-none focus:ring-4 focus:ring-primary-500/40 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                <IconPrinter size={20} />
+                                {submitting ? "Menyimpan…" : "Bayar dan cetak"}
+                                <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 text-xs font-semibold lg:block">F9</kbd>
+                            </button>
+                        </div>
+                    </aside>
+                </div>
 
-                        {/* Submit Button - Always visible */}
-                        <button
-                            onClick={handleSubmitTransaction}
-                            disabled={
-                                !carts.length ||
-                                !selectedCustomer ||
-                                (!payLater &&
-                                    paymentMethod === "cash" &&
-                                    cash < payable) ||
-                                isLoadingPricing ||
-                                isSubmitting
-                            }
-                            className={`w-full h-12 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
-                                carts.length &&
-                                selectedCustomer &&
-                                (paymentMethod !== "cash" || cash >= payable)
-                                    && !isLoadingPricing
-                                    ? "bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white shadow-lg shadow-primary-500/30"
-                                    : "bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
-                            }`}
-                        >
-                            {isSubmitting || isLoadingPricing ? (
-                                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                            ) : (
-                                <>
-                                    <IconReceipt size={18} />
-                                    <span>
-                                        {!carts.length
-                                            ? "Keranjang Kosong"
-                                            : !selectedCustomer
-                                            ? "Pilih Pelanggan"
-                                            : paymentMethod === "cash" &&
-                                              cash < payable
-                                            ? `Kurang ${formatPrice(
-                                                  payable - cash
-                                              )}`
-                                            : isLoadingPricing
-                                            ? "Menghitung Promo..."
-                                            : "Selesaikan Transaksi"}
-                                    </span>
-                                </>
-                            )}
+                <div className="hidden flex-none items-center gap-1 border-t border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 lg:flex">
+                    {[
+                        ["F2", "Jumlah", editQty],
+                        ["Del", "Hapus", () => selected && removeRow(selected)],
+                        ["F6", "Tahan", holdCart],
+                        ["F7", `Daftar Tahan${held.length ? ` (${held.length})` : ""}`, () => setDialog("held")],
+                        ...(kantinProducts.length ? [["F8", "Menu Kantin", () => setDialog("kantin")]] : []),
+                    ].map(([key, name, action]) => (
+                        <button key={key} type="button" tabIndex={-1} onClick={action} className="flex items-center gap-1.5 rounded px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800">
+                            <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{key}</kbd>
+                            {name}
                         </button>
-                    </div>
+                    ))}
                 </div>
             </div>
 
-            {/* Numpad Modal */}
-            <NumpadModal
-                isOpen={numpadOpen}
-                onClose={() => setNumpadOpen(false)}
-                onConfirm={handleNumpadConfirm}
-                title="Jumlah Bayar"
-                initialValue={Number(cashInput) || 0}
-                isCurrency={true}
-            />
-
-            {/* Keyboard Shortcuts Help */}
-            {showShortcuts && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    <div
-                        className="absolute inset-0 bg-slate-900/60"
-                        onClick={() => setShowShortcuts(false)}
-                    />
-                    <div className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-xl p-6 max-w-sm w-full">
-                        <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
-                            <IconKeyboard size={24} />
-                            Keyboard Shortcuts
-                        </h3>
-                        <div className="space-y-3">
-                            {[
-                                ["F1", "Buka Numpad"],
-                                ["F2", "Selesaikan Transaksi"],
-                                ["F3", "Toggle Produk/Keranjang"],
-                                ["F4", "Tampilkan Bantuan"],
-                                ["Esc", "Tutup Modal"],
-                            ].map(([key, desc]) => (
-                                <div
-                                    key={key}
-                                    className="flex items-center justify-between"
-                                >
-                                    <span className="text-slate-600 dark:text-slate-400">
-                                        {desc}
-                                    </span>
-                                    <kbd className="px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-sm font-mono font-bold text-slate-700 dark:text-slate-300">
-                                        {key}
-                                    </kbd>
-                                </div>
-                            ))}
-                        </div>
-                        <button
-                            onClick={() => setShowShortcuts(false)}
-                            className="mt-6 w-full py-2.5 bg-primary-500 hover:bg-primary-600 text-white rounded-xl font-medium"
-                        >
-                            Tutup
-                        </button>
+            {dialog === "kantin" && <KantinMenu products={kantinProducts} items={items} onPick={(product) => addProduct(product)} onClose={closeDialog} />}
+            {dialog === "held" && <HeldTransactions held={held} hasActiveCart={items.length > 0} onResume={resumeCart} onDelete={cart.clearHold} onClose={closeDialog} />}
+            {dialog === "camera" && (
+                <BarcodeScanner onScan={scanCode} onClose={closeDialog}>
+                    <div className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate text-sm">{lastScan || "Belum ada barang"}</span>
+                        <span className="shrink-0 text-lg font-bold tabular-nums">{rupiah(payable)}</span>
                     </div>
-                </div>
+                </BarcodeScanner>
             )}
         </>
     );

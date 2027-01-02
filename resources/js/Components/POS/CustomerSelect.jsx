@@ -1,354 +1,140 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { router } from "@inertiajs/react";
 import axios from "axios";
-import {
-    IconCrown,
-    IconUser,
-    IconSearch,
-    IconCheck,
-    IconChevronDown,
-    IconUserPlus,
-} from "@tabler/icons-react";
+import toast from "react-hot-toast";
+import { IconCrown, IconUser, IconUserPlus, IconX } from "@tabler/icons-react";
 import { CustomerHistoryButton } from "./CustomerHistoryPanel";
 import AddCustomerModal from "./AddCustomerModal";
 
-export default function CustomerSelect({
-    customers = [],
-    selected,
-    onSelect,
-    placeholder = "Pilih pelanggan...",
-    error,
-    label,
-    onCustomerAdded,
-    tierOptions = [],
-}) {
-    const [isOpen, setIsOpen] = useState(false);
+const LIMIT = 30;
+
+/** Pelanggan satu baris. Kosong berarti "Umum"; hanya potong gaji dan nota yang wajib memilih nama. */
+export default function CustomerSelect({ customers = [], selected, onSelect, open, onOpenChange, error, required, tierOptions = [] }) {
     const [search, setSearch] = useState("");
+    const [active, setActive] = useState(0);
     const [showAddModal, setShowAddModal] = useState(false);
-    const containerRef = useRef(null);
-    const inputRef = useRef(null);
+    const box = useRef(null);
 
-    // Filter customers by search
-    const filteredCustomers = customers.filter(
-        (customer) =>
-            String(customer.name ?? "")
-                .toLowerCase()
-                .includes(search.toLowerCase()) ||
-            String(customer.no_telp ?? "")
-                .toLowerCase()
-                .includes(search.toLowerCase()) ||
-            String(customer.member_code ?? "")
-                .toLowerCase()
-                .includes(search.toLowerCase())
-    );
+    const results = useMemo(() => {
+        const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        return customers
+            .filter((customer) => {
+                const haystack = `${customer.name ?? ""} ${customer.no_telp ?? ""} ${customer.member_code ?? ""}`.toLowerCase();
+                return words.every((word) => haystack.includes(word));
+            })
+            .slice(0, LIMIT);
+    }, [customers, search]);
 
-    // Close on click outside
+    useEffect(() => setActive(0), [search]);
     useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(event.target)
-            ) {
-                setIsOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () =>
-            document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    // Focus search on open
-    useEffect(() => {
-        if (isOpen && inputRef.current) {
-            inputRef.current.focus();
-        }
-    }, [isOpen]);
-
-    const handleSelect = (customer) => {
-        onSelect(customer);
-        setIsOpen(false);
-        setSearch("");
-    };
-
-    const handleAddCustomerSuccess = (newCustomer) => {
-        setShowAddModal(false);
-        // Reload page data to get updated customer list
-        router.reload({ only: ["customers"] });
-        onCustomerAdded?.(newCustomer);
-        onSelect?.(newCustomer);
-    };
-
-    const handleUpgradeMember = async () => {
-        if (!selected || selected.is_loyalty_member) {
+        if (!open) {
+            setSearch("");
             return;
         }
+        const close = (event) => !box.current?.contains(event.target) && onOpenChange(false);
+        document.addEventListener("mousedown", close);
+        return () => document.removeEventListener("mousedown", close);
+    }, [open]);
 
-        try {
-            const response = await axios.post(
-                route("customers.upgrade-member", selected.id),
-                {
-                    loyalty_tier: tierOptions[0]?.value || "regular",
-                }
-            );
+    const choose = (customer) => {
+        onSelect(customer);
+        onOpenChange(false);
+    };
 
-            if (response.data.success) {
-                onSelect?.(response.data.customer);
-                router.reload({ only: ["customers"] });
-            }
-        } catch (error) {
-            console.error("Upgrade member error:", error);
+    const handleKeyDown = (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            if (results[active]) choose(results[active]);
+        } else if (event.key === "Escape") {
+            onOpenChange(false);
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            setActive((now) => Math.min(results.length - 1, Math.max(0, now + step)));
         }
     };
 
+    const upgrade = async () => {
+        try {
+            const { data } = await axios.post(route("customers.upgrade-member", selected.id), { loyalty_tier: tierOptions[0]?.value || "regular" });
+            if (data.success) {
+                onSelect(data.customer);
+                router.reload({ only: ["customers"] });
+            }
+        } catch {
+            toast.error("Gagal menjadikan member");
+        }
+    };
+
+    const icon = "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
+
     return (
-        <>
-            <div ref={containerRef} className="relative w-full min-w-0">
-                {/* Label */}
-                {label && (
-                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                        {label}
-                    </label>
-                )}
-
-                {/* Customer selection stays full-width; actions flow below it. */}
-                <div className="space-y-2">
-                    <button
-                        type="button"
-                        onClick={() => setIsOpen(!isOpen)}
-                        className={`
-                            w-full min-w-0 min-h-12 h-auto px-4 py-2 rounded-xl text-left
-                            flex items-center gap-3
-                            border-2 transition-all duration-200
-                            ${
-                                isOpen
-                                    ? "border-primary-500 ring-4 ring-primary-500/20"
-                                    : error
-                                    ? "border-danger-500"
-                                    : "border-slate-200 dark:border-slate-700"
-                            }
-                            bg-white dark:bg-slate-900
-                        `}
-                    >
-                        <div
-                            className={`
-                            w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0
-                            ${
-                                selected
-                                    ? "bg-primary-100 dark:bg-primary-900/50"
-                                    : "bg-slate-100 dark:bg-slate-800"
-                            }
-                        `}
-                        >
-                            <IconUser
-                                size={18}
-                                className={
-                                    selected
-                                        ? "text-primary-600 dark:text-primary-400"
-                                        : "text-slate-400"
-                                }
-                            />
-                        </div>
-                        <div className="min-w-0 flex-1 overflow-hidden">
-                            {selected ? (
-                                <>
-                                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-                                        {selected.name}
-                                    </p>
-                                    {selected.no_telp && (
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                            {selected.no_telp}
-                                        </p>
-                                    )}
-                                    {selected.member_code ? (
-                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                            {selected.member_code}
-                                        </p>
-                                    ) : null}
-                                    <p className="text-[11px] text-primary-500 dark:text-primary-300 truncate">
-                                        {selected.is_loyalty_member
-                                            ? `${selected.loyalty_tier} • ${selected.loyalty_points || 0} poin`
-                                            : "Non-member"}
-                                    </p>
-                                </>
-                            ) : (
-                                <p className="text-sm text-slate-400 dark:text-slate-500">
-                                    {placeholder}
-                                </p>
-                            )}
-                        </div>
-                        <IconChevronDown
-                            size={18}
-                            className={`text-slate-400 transition-transform ${
-                                isOpen ? "rotate-180" : ""
-                            }`}
-                        />
-                    </button>
-
-                    <div className="flex min-w-0 flex-wrap gap-2">
-                        {/* History Button - Show when customer is selected */}
-                        {selected && (
-                            <CustomerHistoryButton
-                                customerId={selected.id}
-                                customerName={selected.name}
-                                className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                            />
-                        )}
-
-                        {selected && !selected.is_loyalty_member ? (
-                            <button
-                                type="button"
-                                onClick={handleUpgradeMember}
-                                className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-primary-200 bg-primary-50 px-3 text-primary-600 hover:bg-primary-100 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-300"
-                                title="Upgrade pelanggan menjadi member"
-                            >
-                                <IconCrown size={16} className="shrink-0" />
-                                <span className="truncate text-sm font-semibold">
-                                    Upgrade member
-                                </span>
-                            </button>
-                        ) : null}
-
-                        {/* Add Customer Button */}
-                        <button
-                            type="button"
-                            onClick={() => setShowAddModal(true)}
-                            className="inline-flex h-10 min-w-10 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary-300 px-3 text-primary-500 transition-colors hover:bg-primary-50 dark:border-primary-700 dark:hover:bg-primary-950/30"
-                            title="Tambah pelanggan baru"
-                        >
-                            <IconUserPlus size={18} className="shrink-0" />
-                            <span className="truncate text-sm font-semibold">
-                                Tambah pelanggan
-                            </span>
-                        </button>
-                    </div>
-                </div>
-
-                {/* Error Message */}
-                {error && (
-                    <p className="mt-1 text-xs text-danger-500">{error}</p>
-                )}
-
-                {/* Dropdown */}
-                {isOpen && (
-                    <div className="absolute left-0 right-0 top-full z-50 mt-2 w-full max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl animate-slide-up dark:border-slate-700 dark:bg-slate-900">
-                        {/* Search */}
-                        <div className="p-3 border-b border-slate-100 dark:border-slate-800">
-                            <div className="relative">
-                                <IconSearch
-                                    size={18}
-                                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                                />
-                                <input
-                                    ref={inputRef}
-                                    type="text"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Cari nama/telepon/nomor anggota..."
-                                    className="w-full h-10 pl-10 pr-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
-                                />
-                            </div>
-                        </div>
-
-                        {/* Customer List */}
-                        <div className="max-h-60 overflow-y-auto scrollbar-thin">
-                            {filteredCustomers.length > 0 ? (
-                                <ul>
-                                    {filteredCustomers.map((customer) => (
-                                        <li key={customer.id}>
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    handleSelect(customer)
-                                                }
-                                                className={`
-                                                    w-full flex items-center gap-3 px-4 py-3 text-left
-                                                    transition-colors
-                                                    ${
-                                                        selected?.id ===
-                                                        customer.id
-                                                            ? "bg-primary-50 dark:bg-primary-950/30"
-                                                            : "hover:bg-slate-50 dark:hover:bg-slate-800"
-                                                    }
-                                                `}
-                                            >
-                                                <div
-                                                    className={`
-                                                    w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0
-                                                    ${
-                                                        selected?.id ===
-                                                        customer.id
-                                                            ? "bg-primary-500 text-white"
-                                                            : "bg-slate-100 dark:bg-slate-800 text-slate-500"
-                                                    }
-                                                `}
-                                                >
-                                                    {selected?.id ===
-                                                    customer.id ? (
-                                                        <IconCheck size={16} />
-                                                    ) : (
-                                                        <span className="text-sm font-medium">
-                                                            {customer.name
-                                                                .charAt(0)
-                                                                .toUpperCase()}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                                                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-                                                        {customer.name}
-                                                    </p>
-                                                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                                        {customer.no_telp ||
-                                                            "-"}
-                                                    </p>
-                                                    {customer.member_code ? (
-                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                                            {customer.member_code}
-                                                        </p>
-                                                    ) : null}
-                                                    <p className="text-[11px] text-primary-500 dark:text-primary-300 truncate">
-                                                        {customer.is_loyalty_member
-                                                            ? `${customer.loyalty_tier} • ${customer.loyalty_points || 0} poin`
-                                                            : "Non-member"}
-                                                    </p>
-                                                </div>
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : (
-                                <div className="py-8 text-center text-slate-400 dark:text-slate-500">
-                                    <IconUser
-                                        size={24}
-                                        className="mx-auto mb-2 opacity-50"
-                                    />
-                                    <p className="text-sm">
-                                        Pelanggan tidak ditemukan
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setIsOpen(false);
-                                            setShowAddModal(true);
-                                        }}
-                                        className="mt-2 text-sm text-primary-500 hover:text-primary-600 font-medium"
-                                    >
-                                        + Tambah pelanggan baru
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
+        <div ref={box} className="relative" data-tour="pos-customer">
+            <div className="flex items-center gap-1.5">
+                <button
+                    type="button"
+                    onClick={() => onOpenChange(!open)}
+                    className={`flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 text-left text-sm ${required && !selected ? "border-amber-500 bg-amber-50 dark:bg-amber-950/30" : "border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900"}`}
+                >
+                    <IconUser size={16} className="shrink-0 text-slate-400" />
+                    <span className={`min-w-0 flex-1 truncate ${selected ? "font-medium text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}>
+                        {selected ? selected.name : required ? "Pilih pelanggan dulu" : "Umum"}
+                    </span>
+                    <kbd className="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:bg-slate-800 lg:block">F3</kbd>
+                </button>
+                {selected && <button type="button" title="Kembali ke Umum" aria-label="Kembali ke Umum" onClick={() => onSelect(null)} className={icon}><IconX size={16} /></button>}
+                {selected && <CustomerHistoryButton customerId={selected.id} customerName={selected.name} className={icon} />}
+                {selected && !selected.is_loyalty_member && <button type="button" title="Jadikan member" aria-label="Jadikan member" onClick={upgrade} className={icon}><IconCrown size={16} /></button>}
+                {!selected && <button type="button" title="Tambah pelanggan baru" aria-label="Tambah pelanggan baru" onClick={() => setShowAddModal(true)} className={icon}><IconUserPlus size={16} /></button>}
             </div>
+            {error && <p className="mt-1 text-xs text-danger-600">{error}</p>}
 
-            {/* Add Customer Modal */}
-                <AddCustomerModal
-                    isOpen={showAddModal}
-                    onClose={() => setShowAddModal(false)}
-                    onSuccess={handleAddCustomerSuccess}
-                    tierOptions={tierOptions}
-                />
-            </>
-        );
+            {open && (
+                <div className="absolute inset-x-0 top-full z-40 mt-1 rounded-lg border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                    <input
+                        autoFocus
+                        type="text"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        onKeyDown={handleKeyDown}
+                        aria-label="Cari pelanggan"
+                        placeholder="Nama, telepon, atau nomor anggota"
+                        className="h-10 w-full rounded-t-lg border-0 border-b border-slate-200 bg-transparent px-3 text-sm text-slate-900 focus:ring-0 dark:border-slate-700 dark:text-white"
+                    />
+                    <ul className="max-h-64 overflow-y-auto py-1">
+                        {results.map((customer, i) => (
+                            <li key={customer.id}>
+                                <button
+                                    type="button"
+                                    onMouseEnter={() => setActive(i)}
+                                    onClick={() => choose(customer)}
+                                    className={`flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm ${i === active ? "bg-primary-50 dark:bg-primary-500/30" : ""}`}
+                                >
+                                    <span className="min-w-0 flex-1 truncate text-slate-900 dark:text-white">{customer.name}</span>
+                                    <span className="shrink-0 text-xs text-slate-500">{customer.member_code || customer.no_telp}</span>
+                                </button>
+                            </li>
+                        ))}
+                        {!results.length && (
+                            <li className="px-3 py-2 text-sm text-slate-500">
+                                Tidak ditemukan.{" "}
+                                <button type="button" onClick={() => { onOpenChange(false); setShowAddModal(true); }} className="font-medium text-primary-600 hover:underline dark:text-primary-400">Tambah pelanggan baru</button>
+                            </li>
+                        )}
+                    </ul>
+                </div>
+            )}
+
+            <AddCustomerModal
+                isOpen={showAddModal}
+                onClose={() => setShowAddModal(false)}
+                onSuccess={(customer) => {
+                    setShowAddModal(false);
+                    router.reload({ only: ["customers"] });
+                    onSelect(customer);
+                }}
+                tierOptions={tierOptions}
+            />
+        </div>
+    );
 }

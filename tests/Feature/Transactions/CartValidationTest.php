@@ -13,6 +13,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -74,6 +75,66 @@ class CartValidationTest extends TestCase
             null,
             $this->warehouse->id
         );
+    }
+
+    public function test_cart_actions_answer_with_the_whole_cart_and_total(): void
+    {
+        $this->openShiftForCashier();
+        $product = $this->makeProduct(5);
+
+        $this->postJson(route('transactions.addToCart'), ['product_id' => $product->id, 'qty' => 2, 'discount' => 10000])
+            ->assertOk()
+            ->assertJsonPath('data.items.0.title', 'Produk Uji')
+            ->assertJsonPath('data.items.0.qty', 2)
+            ->assertJsonPath('data.pricing.summary.grand_total', 110000);
+
+        $cart = Cart::firstOrFail();
+        $this->patchJson(route('transactions.updateCart', $cart->id), ['qty' => 3])
+            ->assertJsonPath('data.items.0.price', 180000)->assertJsonPath('data.pricing.summary.grand_total', 180000);
+
+        $holdId = $this->postJson(route('transactions.hold'), ['label' => 'Meja 1'])
+            ->assertJsonCount(0, 'data.items')->assertJsonPath('data.held.0.label', 'Meja 1')->json('data.held.0.hold_id');
+        $this->postJson(route('transactions.resume', $holdId))->assertJsonCount(1, 'data.items')->assertJsonCount(0, 'data.held');
+        $this->deleteJson(route('transactions.destroyCart', $cart->id))->assertJsonCount(0, 'data.items')->assertJsonPath('data.pricing.summary.grand_total', 0);
+    }
+
+    public function test_add_to_cart_counts_what_is_already_in_the_cart(): void
+    {
+        $this->openShiftForCashier();
+        $product = $this->makeProduct(2);
+
+        $this->postJson(route('transactions.addToCart'), ['product_id' => $product->id, 'qty' => 2])->assertOk();
+        $this->postJson(route('transactions.addToCart'), ['product_id' => $product->id, 'qty' => 1])
+            ->assertStatus(422)->assertJsonPath('message', 'Stok tidak mencukupi. Tersedia: 2');
+        $this->assertSame(2, (int) Cart::firstOrFail()->qty);
+    }
+
+    public function test_cashier_page_does_not_query_per_product(): void
+    {
+        $this->openShiftForCashier();
+        $count = function (): int {
+            $queries = 0;
+            DB::listen(function () use (&$queries) {
+                $queries++;
+            });
+            $this->get(route('transactions.index'))->assertOk();
+
+            return $queries;
+        };
+
+        $this->makeProduct();
+        $count();
+        $few = $count();
+        foreach (range(1, 10) as $i) {
+            $this->makeProduct();
+        }
+        $this->assertLessThanOrEqual($few, $count());
+    }
+
+    public function test_server_message_reaches_the_screen(): void
+    {
+        $this->withSession(['error' => 'Stok kurang'])->get(route('transactions.index'))
+            ->assertInertia(fn ($page) => $page->where('flash.error', 'Stok kurang'));
     }
 
     public function test_add_to_cart_rejects_zero_qty(): void

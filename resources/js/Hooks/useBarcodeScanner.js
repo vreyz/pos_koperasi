@@ -68,6 +68,7 @@ export default function useBarcodeScanner(onScan, options = {}) {
             // Handle Enter key - end of barcode
             if (e.key === "Enter") {
                 if (bufferRef.current.length >= minLength) {
+                    e.preventDefault(); // Enter dari scanner jangan sampai menekan tombol yang sedang aktif
                     const barcode = bufferRef.current;
                     setLastBarcode(barcode);
                     setIsScanning(false);

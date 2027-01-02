@@ -1,92 +1,76 @@
 import React, { useEffect, useRef, useState } from "react";
-import { IconCamera, IconBarcode, IconX } from "@tabler/icons-react";
 
-export default function BarcodeScanner({ onScan, onClose }) {
-    const scannerRef = useRef(null);
-    const [scanning, setScanning] = useState(false);
+const REPEAT_MS = 1800; // kode yang sama baru dihitung lagi setelah jeda ini
+
+/** Scan barcode atau QR lewat kamera HP. Kamera tetap menyala supaya bisa scan banyak barang. */
+export default function BarcodeScanner({ onScan, onClose, children }) {
     const [error, setError] = useState("");
-    const html5QrCodeRef = useRef(null);
+    const [ready, setReady] = useState(false);
+    const scan = useRef(onScan);
+    scan.current = onScan;
 
     useEffect(() => {
-        let mounted = true;
+        let scanner = null;
+        let stopped = false;
+        let last = { text: "", at: 0 };
 
-        const start = async () => {
+        const stop = async () => {
+            try {
+                await scanner?.stop();
+                scanner?.clear();
+            } catch {
+                // kamera memang belum sempat menyala
+            }
+        };
+
+        (async () => {
+            if (!navigator.mediaDevices?.getUserMedia) {
+                setError("Kamera hanya bisa dipakai kalau kasir dibuka lewat alamat online (https), bukan alamat jaringan kantor.");
+                return;
+            }
             try {
                 const { Html5Qrcode } = await import("html5-qrcode");
-                if (!mounted) return;
-
-                const scanner = new Html5Qrcode("barcode-scanner-element");
-                html5QrCodeRef.current = scanner;
-                setScanning(true);
-                setError("");
-
+                if (stopped) return;
+                scanner = new Html5Qrcode("barcode-scanner-element");
                 await scanner.start(
                     { facingMode: "environment" },
-                    { fps: 10, qrbox: { width: 250, height: 150 } },
-                    (decodedText) => {
-                        if (mounted) {
-                            scanner.stop().catch(() => {});
-                            setScanning(false);
-                            onScan(decodedText);
-                        }
+                    { fps: 10, qrbox: (width, height) => ({ width: Math.floor(width * 0.85), height: Math.floor(Math.min(height * 0.6, width * 0.6)) }) },
+                    (text) => {
+                        const now = Date.now();
+                        const repeat = text === last.text && now - last.at < REPEAT_MS;
+                        last = { text, at: now };
+                        if (repeat) return;
+                        navigator.vibrate?.(60);
+                        scan.current(text);
                     },
                     () => {}
                 );
-            } catch (err) {
-                if (mounted) {
-                    setError(err?.message || "Kamera tidak tersedia atau ditolak.");
-                    setScanning(false);
-                }
+                if (stopped) stop();
+                else setReady(true);
+            } catch (reason) {
+                setError(
+                    String(reason?.name || reason).includes("NotAllowed")
+                        ? "Izin kamera ditolak. Izinkan kamera untuk alamat ini di pengaturan browser."
+                        : "Kamera tidak bisa dibuka di perangkat ini."
+                );
             }
-        };
-
-        start();
+        })();
 
         return () => {
-            mounted = false;
-            if (html5QrCodeRef.current) {
-                html5QrCodeRef.current.stop().catch(() => {});
-            }
+            stopped = true;
+            stop();
         };
-    }, [onScan]);
+    }, []);
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/90 flex flex-col">
-            <div className="flex items-center justify-between p-4 text-white">
-                <span className="text-sm font-medium">
-                    {scanning ? "Arahkan ke barcode" : "Memulai kamera..."}
-                </span>
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="p-2 rounded-lg hover:bg-white/10 transition-colors"
-                >
-                    <IconX size={24} />
-                </button>
+        <div className="fixed inset-0 z-[60] flex flex-col bg-black text-white">
+            <p className="p-3 text-center text-sm">{ready ? "Arahkan kamera ke barcode atau QR barang" : error ? "" : "Menyalakan kamera…"}</p>
+            <div className="flex min-h-0 flex-1 items-center justify-center px-3">
+                {error ? <p className="max-w-sm text-center text-sm">{error}</p> : <div id="barcode-scanner-element" className="w-full max-w-md overflow-hidden rounded-lg" />}
             </div>
-
-            <div className="flex-1 flex items-center justify-center p-8">
-                <div
-                    id="barcode-scanner-element"
-                    className="w-full max-w-sm aspect-square rounded-2xl overflow-hidden"
-                />
-            </div>
-
-            {error && (
-                <div className="p-4 text-center">
-                    <p className="text-sm text-danger-400 mb-3">{error}</p>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="px-6 py-2.5 rounded-xl bg-white/10 text-white text-sm font-medium hover:bg-white/20"
-                    >
-                        Tutup
-                    </button>
-                </div>
-            )}
-
-            <div className="p-4 text-center text-xs text-white/50">
-                Atau tutup untuk input manual
+            <div className="space-y-3 p-4">
+                {children}
+                <button type="button" onClick={onClose} className="h-12 w-full rounded-lg bg-white text-base font-semibold text-slate-900">Selesai</button>
             </div>
         </div>
     );

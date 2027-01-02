@@ -6,10 +6,28 @@ use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\PriceList;
 use App\Models\Product;
+use Illuminate\Support\Collection;
 
 class PriceListService
 {
-    // ponytail: N+1 per product; eager-load items via priceList->items when pricing whole carts
+    /** @var array<string, array{0: ?PriceList, 1: Collection}>|null */
+    private ?array $memo = null;
+
+    /** Selama $callback, daftar harga dibaca sekali per pelanggan dan outlet, bukan sekali per barang. */
+    public function remembering(callable $callback): mixed
+    {
+        if ($this->memo !== null) {
+            return $callback();
+        }
+
+        $this->memo = [];
+        try {
+            return $callback();
+        } finally {
+            $this->memo = null;
+        }
+    }
+
     public function getApplicablePriceList(?Customer $customer, ?Outlet $outlet = null): ?PriceList
     {
         $lists = PriceList::active()
@@ -57,11 +75,25 @@ class PriceListService
             );
         }
 
+        if ($this->memo !== null) {
+            [$priceList, $prices] = $this->memo[($customer?->id ?? '-').'|'.($outlet?->id ?? '-')] ??= $this->listWithPrices($customer, $outlet);
+
+            return (int) ($prices->get($product->id) ?? $product->sell_price);
+        }
+
         $priceList = $this->getApplicablePriceList($customer, $outlet);
         if (! $priceList) {
             return (int) $product->sell_price;
         }
 
         return (int) ($this->getProductPrice($priceList, $product->id) ?? $product->sell_price);
+    }
+
+    /** @return array{0: ?PriceList, 1: Collection} */
+    private function listWithPrices(?Customer $customer, ?Outlet $outlet): array
+    {
+        $priceList = $this->getApplicablePriceList($customer, $outlet);
+
+        return [$priceList, $priceList ? $priceList->items()->pluck('price', 'product_id') : collect()];
     }
 }

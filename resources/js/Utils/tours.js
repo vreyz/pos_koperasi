@@ -40,10 +40,6 @@ export const posTour = {
       popover: { title: t("pos.search.title"), description: t("pos.search.desc") },
     },
     {
-      element: "[data-tour='pos-products']",
-      popover: { title: t("pos.products.title"), description: t("pos.products.desc") },
-    },
-    {
       element: "[data-tour='pos-customer']",
       popover: { title: t("pos.customer.title"), description: t("pos.customer.desc") },
     },

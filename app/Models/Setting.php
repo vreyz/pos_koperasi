@@ -22,12 +22,7 @@ class Setting extends Model
      */
     public static function get(string $key, $default = null)
     {
-        $query = static::where('key', $key);
-        if (Schema::hasColumn('settings', 'outlet_id')) {
-            $query->whereNull('outlet_id');
-        }
-
-        $setting = $query->first();
+        $setting = static::where('key', $key)->whereNull('outlet_id')->first();
 
         return $setting ? $setting->value : $default;
     }
@@ -45,10 +40,6 @@ class Setting extends Model
     public static function getForOutlet(string $key, ?Outlet $outlet, $default = null)
     {
         if ($outlet) {
-            if (! Schema::hasColumn('settings', 'outlet_id')) {
-                return static::get($key, $default);
-            }
-
             $value = static::where('key', $key)->where('outlet_id', $outlet->id)->value('value');
             if ($value !== null) {
                 return $value;
@@ -69,10 +60,6 @@ class Setting extends Model
             return static::set($key, $value, $description);
         }
 
-        if (! Schema::hasColumn('settings', 'outlet_id')) {
-            return static::set($key, $value, $description);
-        }
-
         return static::updateOrCreate(
             ['key' => $key, 'outlet_id' => $outlet->id],
             ['value' => $value, 'description' => $description]
@@ -84,13 +71,9 @@ class Setting extends Model
      */
     public static function set(string $key, $value, ?string $description = null)
     {
-        $attributes = ['key' => $key];
-        if (Schema::hasColumn('settings', 'outlet_id')) {
-            $attributes['outlet_id'] = null;
-        }
-
+        // Migrasi lama menyimpan pengaturan sebelum kolom outlet_id ada, jadi kolomnya dicek saat menyimpan saja.
         return static::updateOrCreate(
-            $attributes,
+            ['key' => $key, ...(Schema::hasColumn('settings', 'outlet_id') ? ['outlet_id' => null] : [])],
             ['value' => $value, 'description' => $description]
         );
     }
