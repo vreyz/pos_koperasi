@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\Supplier;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PurchaseOrderService
 {
@@ -37,8 +39,19 @@ class PurchaseOrderService
         return "PO-{$parts['sequence']}/".($supplier ?: Supplier::NO_SUPPLIER).'/'.($division ?: self::DEFAULT_DIVISION)."/{$parts['period']}";
     }
 
+    /** Barang titipan bukan pembelian: lewat PO hutangnya tercatat dua kali (ke supplier saat diterima, ke penitip saat terjual). */
+    public static function consignedError(iterable $productIds): ?string
+    {
+        $titles = Product::whereIn('id', $productIds)->whereNotNull('consignor_id')->orderBy('title')->pluck('title');
+
+        return $titles->isEmpty() ? null : 'Barang titipan tidak bisa lewat Pembelian: '.$titles->implode(', ').'. Catat di menu Konsinyasi, tombol Titip masuk.';
+    }
+
     public function createOrder(array $data, array $items, int $userId): PurchaseOrder
     {
+        if ($error = self::consignedError(array_column($items, 'product_id'))) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
         $warehouseId = $data['warehouse_id'] ?? null;
         if ($warehouseId) {
             $user = User::findOrFail($userId);

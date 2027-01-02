@@ -40,6 +40,10 @@ export default function Create({ suppliers, products, warehouses = [], numbering
     );
 
     const addItem = (product) => {
+        if (product.consigned) {
+            toast.error("Barang titipan dicatat di menu Konsinyasi, tombol Titip masuk.");
+            return;
+        }
         if (data.items.some((i) => i.product_id === product.id)) {
             toast.error("Produk sudah ada di daftar.");
             return;
@@ -76,7 +80,7 @@ export default function Create({ suppliers, products, warehouses = [], numbering
             return;
         }
         post(route("purchase-orders.store"), {
-            onError: () => toast.error("Gagal membuat purchase order"),
+            onError: (e) => toast.error(e.items || "Gagal membuat purchase order"),
         });
     };
 
@@ -198,9 +202,11 @@ export default function Create({ suppliers, products, warehouses = [], numbering
                                             <p className="font-medium text-slate-800 dark:text-slate-200">{product.title}</p>
                                             <p className="text-xs text-slate-500">{product.sku || "-"} &bull; Stok: {product.stock}</p>
                                         </div>
-                                        <span className="text-xs text-slate-500 dark:text-slate-400">
-                                            {formatCurrency(product.buy_price)}
-                                        </span>
+                                        {product.consigned ? (
+                                            <span className="rounded-lg bg-warning-100 px-2 py-1 text-right text-xs font-medium text-warning-700 dark:bg-warning-900/30 dark:text-warning-400">Titipan: catat di Konsinyasi</span>
+                                        ) : (
+                                            <span className="text-xs text-slate-500 dark:text-slate-400">{formatCurrency(product.buy_price)}</span>
+                                        )}
                                     </button>
                                 ))}
                             </div>

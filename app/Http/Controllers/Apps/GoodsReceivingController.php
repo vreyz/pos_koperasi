@@ -8,6 +8,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Warehouse;
 use App\Services\GoodsReceivingService;
 use App\Services\OutletAccessService;
+use App\Services\PurchaseOrderService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -103,6 +104,11 @@ class GoodsReceivingController extends Controller
             if ($lots->sum('qty_received') > $outstanding) {
                 return back()->with('error', "Qty diterima melebihi sisa item {$poItem->product_id}.");
             }
+        }
+
+        $received = $order->items->whereIn('id', array_column($data['items'], 'purchase_order_item_id'))->pluck('product_id');
+        if ($error = PurchaseOrderService::consignedError($received)) {
+            return back()->with('error', $error);
         }
 
         $receiving = $this->goodsReceivingService->receive(

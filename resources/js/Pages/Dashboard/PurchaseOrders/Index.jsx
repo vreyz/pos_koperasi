@@ -6,6 +6,7 @@ import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
 import Pagination from "@/Components/Dashboard/Pagination";
 import { useAuthorization } from "@/Utils/authorization";
+import { useFlashToasts } from "@/Components/Cooperative/ui";
 import {
     IconCirclePlus,
     IconEye,
@@ -41,6 +42,7 @@ const statusBadge = (status) => {
 };
 
 export default function Index({ orders, filters, suppliers }) {
+    useFlashToasts();
     const { can } = useAuthorization();
 
     const handleFilterChange = (key, value) => {

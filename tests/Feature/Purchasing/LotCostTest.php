@@ -3,6 +3,7 @@
 namespace Tests\Feature\Purchasing;
 
 use App\Models\Category;
+use App\Models\Consignor;
 use App\Models\GoodsReceiving;
 use App\Models\GoodsReceivingItem;
 use App\Models\Payable;
@@ -82,6 +83,37 @@ class LotCostTest extends TestCase
     private function buy(Product $p, int $qty, int $price, ?string $expired = null): void
     {
         $this->receive($this->order($p, $qty, $price), ['qty_received' => $qty, 'expired_at' => $expired]);
+    }
+
+    public function test_consigned_goods_cannot_go_through_purchasing(): void
+    {
+        $p = $this->product();
+        $own = $this->product();
+        $titip = Consignor::create(['name' => 'Penitip A'])->id;
+        $create = fn () => $this->post(route('purchase-orders.store'), ['warehouse_id' => $this->toko->id,
+            'items' => [['product_id' => $p->id, 'qty_ordered' => 2, 'unit_price' => 1000], ['product_id' => $own->id, 'qty_ordered' => 2, 'unit_price' => 1000]]]);
+
+        $p->update(['consignor_id' => $titip]);
+        $this->get(route('purchase-orders.create'))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('products', fn ($rows) => collect($rows)->pluck('consigned', 'id')->all() == [$p->id => true, $own->id => false]));
+        $create()->assertSessionHasErrors('items');
+        $this->assertSame(0, PurchaseOrder::count());
+
+        // Ditandai titipan sesudah PO dibuat: tidak bisa dipesan, dan barisnya tidak bisa diterima.
+        $p->update(['consignor_id' => null]);
+        $create()->assertSessionHasNoErrors();
+        $order = PurchaseOrder::sole();
+        $p->update(['consignor_id' => $titip]);
+        $this->post(route('purchase-orders.place', $order))->assertSessionHas('error');
+        $this->assertSame('draft', $order->fresh()->status);
+
+        $order->update(['status' => 'ordered']);
+        [$consigned, $normal] = $order->items()->orderBy('id')->pluck('id')->all();
+        $receive = fn (int $item) => $this->post(route('goods-receivings.store'), ['purchase_order_id' => $order->id, 'items' => [['purchase_order_item_id' => $item, 'qty_received' => 2]]]);
+        $receive($consigned)->assertSessionHas('error');
+        $this->assertSame([0, 0, 0], [GoodsReceiving::count(), Payable::count(), (int) $p->fresh()->stock]);
+        $receive($normal)->assertSessionHas('success');
+        $this->assertSame(2, (int) $own->fresh()->stock);
     }
 
     private function sell(Product $p, int $qty): TransactionDetail

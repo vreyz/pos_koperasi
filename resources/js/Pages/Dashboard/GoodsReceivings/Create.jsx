@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
+import { useFlashToasts } from "@/Components/Cooperative/ui";
 import {
     IconArrowLeft,
     IconTruckDelivery,
@@ -9,6 +10,7 @@ import {
 import toast from "react-hot-toast";
 
 export default function Create({ orders }) {
+    useFlashToasts();
     const { data, setData, post, transform, processing, errors } = useForm({
         purchase_order_id: "",
         supplier_invoice: "",

@@ -5,6 +5,7 @@ import { Head, Link, router } from "@inertiajs/react";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
 import { useAuthorization } from "@/Utils/authorization";
+import { useFlashToasts } from "@/Components/Cooperative/ui";
 import {
     IconArrowLeft,
     IconCheck,
@@ -51,6 +52,7 @@ const statusBadge = (status) => {
 };
 
 export default function Show({ order }) {
+    useFlashToasts();
     const sort = useRowSort();
     const { can } = useAuthorization();
     const canEdit = can("purchase-orders-update");
@@ -59,7 +61,6 @@ export default function Show({ order }) {
     const placeOrder = () => {
         router.post(route("purchase-orders.place", order.id), {}, {
             preserveScroll: true,
-            onSuccess: () => toast.success("PO berhasil dipesan"),
             onError: () => toast.error("Gagal memesan PO"),
         });
     };
@@ -67,7 +68,6 @@ export default function Show({ order }) {
     const cancelOrder = () => {
         router.post(route("purchase-orders.cancel", order.id), {}, {
             preserveScroll: true,
-            onSuccess: () => toast.success("PO dibatalkan"),
             onError: () => toast.error("Gagal membatalkan PO"),
         });
     };

@@ -56,7 +56,8 @@ class PurchaseOrderController extends Controller
     public function create()
     {
         $suppliers = Supplier::orderBy('name')->get(['id', 'name', 'code']);
-        $products = Product::orderBy('title')->get(['id', 'title', 'sku', 'buy_price', 'stock']);
+        $products = Product::orderBy('title')->get(['id', 'title', 'sku', 'buy_price', 'stock', 'consignor_id'])
+            ->map(fn ($p) => $p->only(['id', 'title', 'sku', 'buy_price', 'stock']) + ['consigned' => (bool) $p->consignor_id]);
         $warehouses = $this->outletAccessService->warehousesFor(request()->user());
 
         return Inertia::render('Dashboard/PurchaseOrders/Create', [
@@ -114,6 +115,10 @@ class PurchaseOrderController extends Controller
         $this->ensureOrderAccess($request, $purchaseOrder);
         if ($purchaseOrder->status !== 'draft') {
             return back()->with('error', 'Hanya PO dengan status draft yang bisa dipesan.');
+        }
+
+        if ($error = PurchaseOrderService::consignedError($purchaseOrder->items()->pluck('product_id'))) {
+            return back()->with('error', $error);
         }
 
         $this->purchaseOrderService->placeOrder($purchaseOrder);
