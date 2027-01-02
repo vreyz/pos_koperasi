@@ -67,6 +67,24 @@ class CooperativePaymentTest extends TestCase
         $this->assertSame(0, Receivable::count());
     }
 
+    public function test_shu_exchange_needs_the_owner_and_is_paid(): void
+    {
+        $this->post(route('transactions.addToCart'), ['product_id' => $this->product->id, 'sell_price' => 15000, 'qty' => 2]);
+        $split = ['tenders' => [['method' => 'shu', 'amount' => 20000], ['method' => 'cash', 'amount' => 10000]]];
+        foreach ([['payment_gateway' => 'shu'], $split] as $payload) {
+            $this->post(route('transactions.store'), $payload)->assertSessionHasErrors('customer_id');
+        }
+        $this->assertSame(0, Transaction::count());
+
+        $this->post(route('transactions.store'), ['payment_gateway' => 'shu', 'customer_id' => $this->employee->id])->assertSessionHasNoErrors();
+        $this->assertSame(['shu', 'paid', $this->employee->id], array_values(Transaction::sole()->only(['payment_method', 'payment_status', 'customer_id'])));
+
+        $transaction = $this->checkout($split + ['customer_id' => $this->employee->id]);
+        $this->assertSame(['split', 'paid'], [$transaction->payment_method, $transaction->payment_status]);
+        $this->assertSame(10000, app(CashierShiftService::class)->calculateSummary(app(CashierShiftService::class)->getActiveShiftForUser($this->cashier->id))['cash_sales_total']);
+        $this->assertSame(0, Receivable::count());
+    }
+
     public function test_potong_gaji_creates_employee_receivable_settled_by_payroll_pg(): void
     {
         $transaction = $this->checkout(['payment_gateway' => 'potong_gaji', 'customer_id' => $this->employee->id]);

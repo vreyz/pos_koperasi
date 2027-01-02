@@ -18,8 +18,11 @@ class PayrollReceivableService
 {
     public const POTONG_GAJI = 'potong_gaji';
 
+    /** Tukar SHU: belanja mengurangi hutang voucher SHU koperasi ke pemiliknya (akun 21130). */
+    public const SHU = 'shu';
+
     /** Metode non-tunai yang langsung lunas (dikonfirmasi kasir, tanpa payment gateway). */
-    public const MANUAL_PAID = ['card', 'qris_manual'];
+    public const MANUAL_PAID = ['card', 'qris_manual', self::SHU];
 
     public const LABELS = [
         'cash' => 'Tunai',
@@ -28,6 +31,7 @@ class PayrollReceivableService
         'bank_transfer' => 'Transfer',
         'card' => 'Kartu Debit/Kredit',
         self::POTONG_GAJI => 'Potong Gaji',
+        self::SHU => 'Tukar SHU',
     ];
 
     public function ensureEmployee(?Customer $customer): Customer

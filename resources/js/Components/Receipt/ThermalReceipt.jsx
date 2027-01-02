@@ -67,6 +67,7 @@ export default function ThermalReceipt({
         qris_manual: "QRIS",
         card: "KARTU DEBIT/KREDIT",
         potong_gaji: "POTONG GAJI",
+        shu: "TUKAR SHU",
         pay_later: "PIUTANG",
     };
     const paymentMethod =

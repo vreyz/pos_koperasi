@@ -98,6 +98,16 @@ class AutoJournalTest extends TestCase
         $this->assertSame(-204000, $this->bal('41100'));
     }
 
+    public function test_shu_exchange_reduces_the_voucher_liability(): void
+    {
+        $toko = Warehouse::factory()->create(['name' => 'Toko Koperasi']);
+        $andi = $this->employee('Andi');
+        $this->sale($toko, '2027-01-05', ['grand_total' => 40000, 'payment_method' => 'shu', 'customer_id' => $andi->id]);
+        $this->flush();
+
+        $this->assertSame([40000, -40000, 0], [$this->bal('21130'), $this->bal('41100'), $this->bal('11102')]);
+    }
+
     public function test_financing_fee_is_paid_upfront_and_installments_follow(): void
     {
         $svc = app(FinancingService::class);

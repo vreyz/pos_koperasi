@@ -31,7 +31,8 @@ export default function useCart(initial, pricingParams, onError) {
             try {
                 const response = await request();
                 const state = response?.data?.data;
-                if (state?.items) server.current = state;
+                // Hitung ulang hanya mengirim harga (yang juga punya "items"), jadi kenali keranjang dari "pricing".
+                if (state?.pricing) server.current = state;
                 else if (state) server.current = { ...server.current, pricing: state };
             } catch (error) {
                 ok = false;

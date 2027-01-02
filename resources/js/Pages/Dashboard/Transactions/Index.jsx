@@ -110,7 +110,8 @@ function Cashier({
 
     const isCash = !payLater && !splitMode && method === "cash";
     const cash = isCash ? Number(cashInput) || 0 : payable;
-    const needsCustomer = payLater || (!splitMode && method === "potong_gaji");
+    const usesShu = !payLater && (splitMode ? tenders.some((tender) => tender.method === "shu") : method === "shu");
+    const needsCustomer = payLater || usesShu || (!splitMode && method === "potong_gaji");
 
     // --- Kursor kembali ke kotak scan (bukan di HP, supaya papan ketik tidak muncul terus) ---
     const focusSearch = useCallback(() => {
@@ -199,6 +200,7 @@ function Cashier({
                 { value: "cash", label: "Tunai" },
                 { value: qris, label: "QRIS" },
                 { value: "potong_gaji", label: "Potong Gaji" },
+                { value: "shu", label: "Tukar SHU" },
             ],
             otherMethods: [
                 { value: "card", label: "Kartu Debit/Kredit" },
@@ -213,7 +215,7 @@ function Cashier({
         setMethod(value);
         setShowOthers(false);
         if (value === "cash") setTimeout(() => cashRef.current?.focus());
-        if (value === "potong_gaji" && !customer) setCustomerOpen(true);
+        if (["potong_gaji", "shu"].includes(value) && !customer) setCustomerOpen(true);
     };
     const chooseSplit = () => {
         setPayLater(false);
@@ -233,12 +235,13 @@ function Cashier({
     const activeTenders = tenders.filter((tender) => tender.method && Number(tender.amount) > 0);
     const splitRemaining = payable - activeTenders.reduce((total, tender) => total + Number(tender.amount), 0);
 
-    const quickCash = payable > 0 ? [...new Set([payable, roundUp(payable, 10000), roundUp(payable, 50000), roundUp(payable, 100000)])].slice(0, 4) : [];
+    const quickCash = payable > 0 ? [...new Set([payable, ...[10000, 20000, 50000, 100000].map((step) => roundUp(payable, step))])].sort((a, b) => a - b) : [];
 
     // --- Bayar ---
     const problem = () => {
         if (!items.length) return "Belum ada barang";
         if (payLater && !customer) return "Pilih pelanggan dulu untuk bayar nanti";
+        if (usesShu && !customer) return "Pilih nama pemilik SHU dulu";
         if (needsCustomer && !customer) return "Pilih pegawai dulu untuk potong gaji";
         if (payLater && !dueDate) return "Isi tanggal jatuh tempo";
         if (isCash && cash < payable) return cashInput ? `Uang kurang ${rupiah(payable - cash)}` : "Isi uang diterima";
@@ -249,6 +252,8 @@ function Cashier({
             if (activeTenders.some((tender) => tender.method === "bank_transfer" && !tender.bank_account_id)) return "Pilih rekening tujuan transfer";
             if (activeTenders.some((tender) => tender.method === "cash" && tender.cash_received && Number(tender.cash_received) < Number(tender.amount))) return "Uang diterima kurang dari bagian tunai";
             if (!navigator.onLine) return "Bayar campuran tidak bisa saat offline";
+        } else if (!navigator.onLine && !payLater && !["cash", "bank_transfer"].includes(method)) {
+            return "Saat offline hanya bisa Tunai, Transfer, atau Bayar Nanti";
         }
         return null;
     };
@@ -447,7 +452,7 @@ function Cashier({
                                     {mainMethods.map((option) => (
                                         <button key={option.value} type="button" onClick={() => chooseMethod(option.value)} className={payButton(!payLater && !splitMode && method === option.value)}>{option.label}</button>
                                     ))}
-                                    <button type="button" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)} className={payButton(Boolean(otherActive))}>{otherActive ?? "Lainnya"}</button>
+                                    <button type="button" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)} className={`${payButton(Boolean(otherActive))} col-span-2`}>{otherActive ?? "Lainnya"}</button>
                                 </div>
                                 {showOthers && (
                                     <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 p-1.5 dark:bg-slate-800">
@@ -481,7 +486,7 @@ function Cashier({
                                             className="h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-right text-2xl font-semibold tabular-nums text-slate-900 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                                         />
                                     </label>
-                                    <div className="grid grid-cols-4 gap-1.5">
+                                    <div className="grid grid-cols-3 gap-1.5">
                                         {quickCash.map((amount, i) => (
                                             <button key={amount} type="button" onClick={() => { setCashInput(String(amount)); submitRef.current?.focus(); }} className="h-9 rounded-lg border border-slate-300 bg-white text-xs font-semibold tabular-nums text-slate-700 hover:border-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                                                 {i === 0 ? "Uang pas" : formatNumberId(amount)}
@@ -498,6 +503,7 @@ function Cashier({
                             )}
 
                             {!payLater && !splitMode && method === "qris_manual" && <p className="text-sm text-slate-600 dark:text-slate-400">Pelanggan scan QRIS koperasi. Cek uangnya sudah masuk, baru tekan Bayar.</p>}
+                            {usesShu && <p className="text-sm text-slate-600 dark:text-slate-400">Jumlah SHU yang ditukar dicatat atas nama pelanggan. Pastikan sisa SHU-nya cukup, baru tekan Bayar.</p>}
                             {!payLater && !splitMode && method === "bank_transfer" && (
                                 <label className="block">
                                     <span className={label}>Rekening tujuan</span>

@@ -504,7 +504,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                                                 Pembayaran
                                             </p>
                                             <p className="font-medium capitalize">
-                                                {transaction.payment_method?.replace("_", " ") ??
+                                                {transaction.payment_method === "shu" ? "Tukar SHU" : transaction.payment_method?.replace("_", " ") ??
                                                     "-"}
                                             </p>
                                         </div>

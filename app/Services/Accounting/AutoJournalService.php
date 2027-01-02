@@ -425,6 +425,7 @@ class AutoJournalService
                 'cash' => ['11104', $amount, null],
                 PayrollReceivableService::POTONG_GAJI => ['11204', $amount, $t->customer_id],
                 'pay_later', 'piutang', 'tempo' => ['11206', $amount, $t->customer_id],
+                PayrollReceivableService::SHU => ['21130', $amount, $t->customer_id],
                 default => ['11102', $amount, null], // QRIS, transfer, kartu, payment gateway
             };
         };

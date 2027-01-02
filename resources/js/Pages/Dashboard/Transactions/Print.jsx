@@ -121,6 +121,7 @@ export default function Print({ transaction }) {
         qris_manual: "QRIS",
         card: "Kartu Debit/Kredit",
         potong_gaji: "Potong Gaji",
+        shu: "Tukar SHU",
     };
     const paymentMethodKey = (
         transaction?.payment_method || "cash"

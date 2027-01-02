@@ -75,6 +75,13 @@ class CheckoutService
                 ? $this->tenderService->normalize($ctx->tenderInput, $grandTotal, allowEmpty: false, outlet: $ctx->outlet)
                 : [];
 
+            $usesShu = $ctx->useTenders
+                ? collect($tenders)->contains('method', PayrollReceivableService::SHU)
+                : ($ctx->isManualPaid && $ctx->paymentGateway === PayrollReceivableService::SHU);
+            if ($usesShu && ! $ctx->customer) {
+                throw ValidationException::withMessages(['customer_id' => 'Tukar SHU perlu nama pemilik SHU. Pilih pelanggannya dulu.']);
+            }
+
             $tenderCash = (int) collect($tenders)->where('method', TransactionTender::METHOD_CASH)->sum('cash_received');
             $tenderChange = (int) collect($tenders)->sum('change');
             $paymentMethod = $ctx->useTenders
