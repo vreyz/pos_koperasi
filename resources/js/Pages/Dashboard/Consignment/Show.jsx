@@ -172,7 +172,7 @@ export default function Show({ consignor, summary, products, history, historyTot
                                     {sort.rows("sales", sales).map((r) => (
                                         <tr key={r.product_id}>
                                             <td className="px-3 py-1.5 text-sm">{r.title}</td>
-                                            <td className={`${td} text-right`}>{fmtQty(r.qty)}</td>
+                                            <td className={`${td} text-right`}>{fmtQty(r.qty)}{r.returned > 0 && <span className="block text-xs text-slate-500 dark:text-slate-400">sudah dikurangi retur {fmtQty(r.returned)}</span>}</td>
                                             <td className={td}>{r.unit}</td>
                                             <td className={`${td} text-right`}>{fmtQty(r.stock)}</td>
                                             <td className={`${td} text-right tabular-nums`}>{rupiah(r.consign_price)}</td>

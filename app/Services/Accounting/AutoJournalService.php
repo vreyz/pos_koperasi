@@ -11,6 +11,7 @@ use App\Models\MemberContribution;
 use App\Models\PayablePayment;
 use App\Models\ReceivablePayment;
 use App\Models\SalesReturn;
+use App\Models\SalesReturnItem;
 use App\Models\Setting;
 use App\Models\ShiftCashMovement;
 use App\Models\ShuPeriod;
@@ -513,7 +514,7 @@ class AutoJournalService
 
     public function syncReturn(int $id): void
     {
-        $r = SalesReturn::with(['items.product:id,buy_price', 'items.transactionDetail:id,price,kantin_cost', 'transaction.receivable:id,transaction_id,source'])->find($id);
+        $r = SalesReturn::with(['items.product:id,buy_price', 'items.transactionDetail:id,qty,price,kantin_cost,consignor_id,consignment_cost', 'transaction.receivable:id,transaction_id,source'])->find($id);
         $key = "ret:{$id}";
         if (! $r || $r->status !== 'completed') {
             $this->apply($key, []);
@@ -527,6 +528,10 @@ class AutoJournalService
         [$kantin, $own] = $r->items->partition(fn ($i) => $i->transactionDetail?->kantin_cost !== null);
         $kanTotal = (int) $kantin->sum('subtotal');
         $kanCost = (int) round($kantin->sum(fn ($i) => $i->subtotal * $i->transactionDetail->kantin_cost / max(1, $i->transactionDetail->price)));
+        // Barang titipan: juga bukan persediaan koperasi; returnya membatalkan hutang ke penitip dan komisi.
+        [$consigned, $own] = $own->partition(fn ($i) => (bool) $i->transactionDetail?->consignor_id);
+        $consTotal = (int) $consigned->sum('subtotal');
+        $consCost = (int) $consigned->sum(fn ($i) => SalesReturnItem::consignorPart((int) $i->transactionDetail->consignment_cost, $i->transactionDetail->qty, $i->qty_return));
         $cost = $own->where('restock_to_inventory', true)->sum(fn ($i) => $i->stock_cost ?? (int) $i->qty_return * (int) ($i->product?->buy_price ?? 0));
         $total = (int) $r->total_return_amount;
         $refund = (int) $r->refund_amount;
@@ -535,13 +540,14 @@ class AutoJournalService
         $receivable = $r->transaction?->receivable;
         $restAcc = $receivable ? ($receivable->source === PayrollReceivableService::POTONG_GAJI ? '11204' : '11206') : '11104';
         $this->apply($key, [['date' => Carbon::parse($r->completed_at)->toDateString(), 'description' => 'Retur penjualan '.$r->code, 'division' => 'toko', 'event_code' => 'TK-11',
-            'lines' => [self::D('41109', $total - $kanTotal), self::D('43101', $kanTotal - $kanCost), self::D('21104', $kanCost), self::K('11104', $refund), self::K('21140', $credit, $r->customer_id),
+            'lines' => [self::D('41109', $total - $kanTotal - $consTotal), self::D('43101', $kanTotal - $kanCost), self::D('21104', $kanCost),
+                self::D('42101', $consTotal - $consCost), self::D('21101', $consCost), self::K('11104', $refund), self::K('21140', $credit, $r->customer_id),
                 self::K($restAcc, $total - $refund - $credit, $receivable ? $r->customer_id : null), self::D('11501', $cost), self::K('51100', $cost)]]], $r);
     }
 
     public function syncOpname(int $id): void
     {
-        $so = StockOpname::with('items.product:id,buy_price')->find($id);
+        $so = StockOpname::with('items.product:id,buy_price,consignor_id,is_kantin')->find($id);
         $key = "so:{$id}";
         if (! $so || $so->status !== 'finalized' || ! $so->finalized_at) {
             $this->apply($key, []);
@@ -552,7 +558,8 @@ class AutoJournalService
         if (! self::enabledFor($date)) {
             return;
         }
-        $value = $so->items->sum(fn ($i) => $i->stock_cost !== null ? ($i->difference <=> 0) * $i->stock_cost : (int) ($i->difference ?? 0) * (int) ($i->product?->buy_price ?? 0));
+        // Barang titipan dan barang kantin bukan persediaan koperasi: selisihnya hanya mengubah stok.
+        $value = $so->items->reject(fn ($i) => $i->product?->consignor_id || $i->product?->is_kantin)->sum(fn ($i) => $i->stock_cost !== null ? ($i->difference <=> 0) * $i->stock_cost : (int) ($i->difference ?? 0) * (int) ($i->product?->buy_price ?? 0));
         $lines = $value < 0 ? [self::D('51105', -$value), self::K('11501', -$value)] : [self::D('11501', $value), self::K('51105', $value)];
         $this->apply($key, [['date' => Carbon::parse($date)->toDateString(), 'description' => 'Selisih stock opname '.$so->code, 'division' => 'toko',
             'event_code' => 'TK-14', 'lines' => $lines]], $so);

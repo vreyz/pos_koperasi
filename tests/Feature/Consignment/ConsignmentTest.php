@@ -9,7 +9,9 @@ use App\Models\JournalEntry;
 use App\Models\KantinInvoice;
 use App\Models\Product;
 use App\Models\Profit;
+use App\Models\SalesReturn;
 use App\Models\Setting;
+use App\Models\StockOpname;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -153,6 +155,77 @@ class ConsignmentTest extends TestCase
         app(AutoJournalService::class)->flushDirty();
         $this->assertSame(0, $this->bal('21101'));
         $this->assertSame(-190000, $this->bal('11102'));
+    }
+
+    public function test_returned_consigned_goods_reduce_payable_commission_and_next_payment(): void
+    {
+        $user = $this->user();
+        $wh = Warehouse::factory()->create(['name' => 'Toko']);
+        $c = Consignor::create(['name' => 'Penitip A']);
+        $p = $this->consigned($c);
+        $own = Product::create(['title' => 'Susu', 'barcode' => 'OWN-1', 'sku' => 'OWN-1', 'category_id' => $p->category_id, 'buy_price' => 2000, 'sell_price' => 3000, 'stock' => 0, 'tax_rate' => 0]);
+
+        $this->travelTo('2026-11-05 10:00:00');
+        $t = Transaction::create(['cashier_id' => $user->id, 'warehouse_id' => $wh->id, 'invoice' => 'TRX-JUAL', 'cash' => 303000, 'change' => 0,
+            'discount' => 0, 'grand_total' => 303000, 'payment_method' => 'cash', 'payment_status' => 'paid']);
+        $d = $t->details()->create(['product_id' => $p->id, 'qty' => 3, 'conversion_factor' => 1, 'price' => 300000]);
+        $o = $t->details()->create(['product_id' => $own->id, 'qty' => 1, 'conversion_factor' => 1, 'price' => 3000, 'stock_cost' => 2000]);
+        Profit::create(['transaction_id' => $t->id, 'total' => 15000]);
+        Profit::create(['transaction_id' => $t->id, 'total' => 1000]);
+        // Harga titip berubah sesudah terjual: retur tetap memakai harga titip saat penjualan.
+        $p->update(['buy_price' => 99000]);
+
+        $return = function (string $code, string $at, array $items) use ($t, $user) {
+            $total = array_sum(array_column($items, 2));
+            $r = SalesReturn::create(['code' => $code, 'transaction_id' => $t->id, 'cashier_id' => $user->id, 'status' => 'completed', 'return_type' => 'refund_cash',
+                'refund_amount' => $total, 'credited_amount' => 0, 'total_return_amount' => $total, 'completed_at' => $at]);
+            foreach ($items as [$detail, $qty, $sub, $restock]) {
+                $r->items()->create(['transaction_detail_id' => $detail->id, 'product_id' => $detail->product_id, 'qty_sold' => $detail->qty, 'qty_returned_before' => 0, 'qty_return' => $qty,
+                    'unit_price' => intdiv($sub, $qty), 'subtotal' => $sub, 'return_reason' => 'salah', 'restock_to_inventory' => $restock]);
+            }
+        };
+        $return('RTR-1', '2026-11-20 10:00:00', [[$d, 1, 100000, true], [$o, 1, 3000, true]]);
+        $return('RTR-2', '2026-12-02 10:00:00', [[$d, 1, 100000, false]]);
+
+        $this->travelTo('2026-12-31 12:00:00');
+        app(AutoJournalService::class)->syncAll('2026-01-01', '2026-12-31');
+        $balances = fn () => collect(['21101', '42101', '41109', '11104', '11501', '51100'])->mapWithKeys(fn ($a) => [$a => $this->bal($a)])->all();
+        // Tersisa 1 titipan terjual; hanya barang koperasi yang masuk retur penjualan dan kembali ke persediaan.
+        $this->assertSame(['21101' => -95000, '42101' => -5000, '41109' => 3000, '11104' => 100000, '11501' => 0, '51100' => 0], $balances());
+
+        $show = fn (string $from, string $to) => $this->actingAs($user)->get(route('consignments.show', [$c, 'from' => $from, 'to' => $to]))->assertOk();
+        $show('2026-11-01', '2026-11-30')->assertInertia(fn (Assert $page) => $page->has('sales', 1)->where('sales.0.qty', 2)->where('sales.0.returned', 1)
+            ->where('sales.0.sales', 200000)->where('sales.0.payment', 190000)->where('summary.owed', 95000)->where('summary.sales', 100000)->where('summary.balance', 95000));
+        $show('2026-12-01', '2026-12-31')->assertInertia(fn (Assert $page) => $page->where('sales.0.qty', -1)->where('sales.0.payment', -95000));
+
+        $pay = fn (string $from, string $to) => $this->post(route('consignments.payments.store', $c), ['date' => '2026-12-31', 'period_from' => $from, 'period_to' => $to]);
+        $pay('2026-12-01', '2026-12-31')->assertSessionHasErrors('period_from');
+        $pay('2026-11-01', '2026-12-31')->assertSessionHasNoErrors();
+        $payment = ConsignmentPayment::sole();
+        $this->assertSame([95000, 100000], [(int) $payment->total, (int) $payment->sales_total]);
+        $this->post(route('consignments.payments.pay', $payment), ['paid_at' => '2026-12-31', 'cash_account' => '11104'])->assertSessionHasNoErrors();
+        app(AutoJournalService::class)->flushDirty();
+        $this->assertSame([0, 5000], [$this->bal('21101'), $this->bal('11104')]);
+    }
+
+    public function test_opname_difference_of_consigned_goods_is_not_journaled_as_inventory(): void
+    {
+        $c = Consignor::create(['name' => 'Penitip A']);
+        $p = $this->consigned($c);
+        $own = Product::create(['title' => 'Susu', 'barcode' => 'OWN-1', 'sku' => 'OWN-1', 'category_id' => $p->category_id, 'buy_price' => 2000, 'sell_price' => 3000, 'stock' => 0, 'tax_rate' => 0]);
+        $opname = function (string $code, array $items) {
+            $so = StockOpname::create(['code' => $code, 'status' => 'finalized', 'finalized_at' => now(), 'created_by' => User::factory()->create()->id]);
+            foreach ($items as [$product, $diff, $cost]) {
+                $so->items()->create(['product_id' => $product->id, 'system_stock' => 10, 'physical_stock' => 10 + $diff, 'difference' => $diff, 'stock_cost' => $cost]);
+            }
+            app(AutoJournalService::class)->syncOpname($so->id);
+
+            return JournalEntry::where('auto_key', "so:{$so->id}")->count();
+        };
+
+        $this->assertSame(0, $opname('SO-1', [[$p, -2, 190000]]) + $opname('SO-3', [[$p, 1, null]]));
+        $this->assertSame(1, $opname('SO-2', [[$p, -2, 190000], [$own, -3, 6000]]));
+        $this->assertSame([6000, -6000, 0], [$this->bal('51105'), $this->bal('11501'), $this->bal('21101')]);
     }
 
     public function test_kantin_invoice_totals_and_payment_journal(): void

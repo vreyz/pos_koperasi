@@ -7,6 +7,7 @@ use App\Models\ConsignmentMovement;
 use App\Models\ConsignmentPayment;
 use App\Models\Product;
 use App\Models\ProductWarehouse;
+use App\Models\SalesReturnItem;
 use App\Services\Accounting\AutoJournalService;
 use App\Services\StockMutationService;
 use Illuminate\Database\Query\Builder;
@@ -61,19 +62,43 @@ class ConsignmentService
     }
 
     /**
-     * Rincian barang titipan yang terjual dalam periode (dari kasir), per barang.
+     * Barang titipan yang dikembalikan pembeli (retur selesai), dihitung di tanggal returnya.
      *
-     * @return list<array{product_id:int,title:string,unit:string,qty:float,stock:int,consign_price:int,sell_price:int,sales:int,payment:int}>
+     * @return Collection<int, object{consignor_id:int,product_id:int,qty:float,sales:int,cost:int}>
+     */
+    private function returned(?int $consignorId = null, ?array $range = null): Collection
+    {
+        return DB::table('sales_return_items as i')->join('sales_returns as r', 'r.id', '=', 'i.sales_return_id')->join('transaction_details as d', 'd.id', '=', 'i.transaction_detail_id')
+            ->whereNotNull('d.consignor_id')->where('r.status', 'completed')
+            ->when($consignorId, fn ($q) => $q->where('d.consignor_id', $consignorId))->when($range, fn ($q) => $q->whereBetween('r.completed_at', $range))
+            ->get(['d.consignor_id', 'd.product_id', 'd.qty as sold', 'd.conversion_factor', 'd.consignment_cost', 'i.qty_return', 'i.subtotal'])
+            ->map(fn ($r) => (object) ['consignor_id' => (int) $r->consignor_id, 'product_id' => (int) $r->product_id, 'qty' => $r->qty_return * (float) ($r->conversion_factor ?? 1),
+                'sales' => (int) $r->subtotal, 'cost' => SalesReturnItem::consignorPart((int) $r->consignment_cost, $r->sold, $r->qty_return)]);
+    }
+
+    /**
+     * Rincian barang titipan yang terjual dalam periode (dari kasir) dikurangi retur di periode itu, per barang.
+     *
+     * @return list<array{product_id:int,title:string,unit:string,qty:float,returned:float,stock:int,consign_price:int,sell_price:int,sales:int,payment:int}>
      */
     public function salesRows(Consignor $consignor, string $from, string $to): array
     {
+        $range = [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()];
         $rows = DB::table('transaction_details as d')
             ->join('transactions as t', 't.id', '=', 'd.transaction_id')
             ->where('d.consignor_id', $consignor->id)
-            ->whereBetween('t.created_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()])
+            ->whereBetween('t.created_at', $range)
             ->groupBy('d.product_id')
             ->selectRaw('d.product_id, SUM(d.qty * COALESCE(d.conversion_factor, 1)) as qty, SUM(d.price) as sales, SUM(d.consignment_cost) as cost')
-            ->get();
+            ->get()->keyBy('product_id');
+        $returns = $this->returned($consignor->id, $range)->groupBy('product_id');
+        // Retur atas penjualan periode lalu tetap mengurangi pembayaran periode ini.
+        $rows = $rows->keys()->merge($returns->keys())->unique()->map(function ($id) use ($rows, $returns) {
+            $back = $returns[$id] ?? collect();
+
+            return (object) ['product_id' => $id, 'returned' => (float) $back->sum('qty'), 'qty' => (float) ($rows[$id]->qty ?? 0) - $back->sum('qty'),
+                'sales' => (int) ($rows[$id]->sales ?? 0) - $back->sum('sales'), 'cost' => (int) ($rows[$id]->cost ?? 0) - $back->sum('cost')];
+        })->reject(fn ($r) => $r->returned && ! $r->qty && ! $r->sales && ! $r->cost)->values();
         $products = Product::with('units')->whereIn('id', $rows->pluck('product_id'))->get()->keyBy('id');
 
         return $rows->map(function ($r) use ($products) {
@@ -85,6 +110,7 @@ class ConsignmentService
                 'title' => $p?->title ?? '(barang dihapus)',
                 'unit' => strtoupper((string) ($p?->units->firstWhere('pivot.is_base', true)?->name ?? 'PCS')),
                 'qty' => $qty == (int) $qty ? (int) $qty : round($qty, 2),
+                'returned' => $r->returned == (int) $r->returned ? (int) $r->returned : round($r->returned, 2),
                 'stock' => (int) ($p?->stock ?? 0),
                 'consign_price' => $qty ? (int) round($r->cost / $qty) : (int) ($p?->buy_price ?? 0),
                 'sell_price' => (int) ($p?->sell_price ?? 0),
@@ -146,11 +172,12 @@ class ConsignmentService
             ->when($month, fn ($q) => $q->whereBetween('h.happened_at', [Carbon::parse($month.'-01')->startOfMonth(), Carbon::parse($month.'-01')->endOfMonth()]));
     }
 
-    /** Ringkasan hutang ke penitip: total bagian penitip dari penjualan − yang sudah dibayar. */
+    /** Ringkasan hutang ke penitip: total bagian penitip dari penjualan − retur − yang sudah dibayar. */
     public function balances(): array
     {
         $owed = DB::table('transaction_details')->whereNotNull('consignor_id')->groupBy('consignor_id')
             ->selectRaw('consignor_id, SUM(consignment_cost) as cost, SUM(price) as sales')->get()->keyBy('consignor_id');
+        $returns = $this->returned()->groupBy('consignor_id');
         $paid = ConsignmentPayment::where('status', 'paid')->groupBy('consignor_id')->selectRaw('consignor_id, SUM(total) as t')->pluck('t', 'consignor_id');
         $billed = ConsignmentPayment::groupBy('consignor_id')->selectRaw('consignor_id, SUM(total) as t')->pluck('t', 'consignor_id');
         $stock = Product::whereNotNull('consignor_id')->groupBy('consignor_id')
@@ -158,9 +185,10 @@ class ConsignmentService
         $flows = $this->flows()->groupBy('consignor_id');
         $out = [];
         foreach (Consignor::pluck('id') as $id) {
-            $cost = (int) ($owed[$id]->cost ?? 0);
+            $back = $returns[$id] ?? collect();
+            $cost = (int) ($owed[$id]->cost ?? 0) - $back->sum('cost');
             $out[$id] = [
-                'sales' => (int) ($owed[$id]->sales ?? 0), 'owed' => $cost, 'paid' => (int) ($paid[$id] ?? 0),
+                'sales' => (int) ($owed[$id]->sales ?? 0) - $back->sum('sales'), 'owed' => $cost, 'paid' => (int) ($paid[$id] ?? 0),
                 'unbilled' => $cost - (int) ($billed[$id] ?? 0), 'balance' => $cost - (int) ($paid[$id] ?? 0),
                 'items' => (int) ($stock[$id]->items ?? 0), 'stock' => (int) ($stock[$id]->qty ?? 0), 'stock_value' => (int) ($stock[$id]->value ?? 0),
             ] + collect(['in', 'sold', 'out', 'adjust'])->mapWithKeys(fn ($k) => [$k => (int) ($flows[$id] ?? collect())->sum($k)])->all();
@@ -175,6 +203,10 @@ class ConsignmentService
         if (! $items) {
             throw ValidationException::withMessages(['period_from' => 'Tidak ada barang titipan yang terjual di periode ini.']);
         }
+        $total = array_sum(array_column($items, 'payment'));
+        if ($total < 0) {
+            throw ValidationException::withMessages(['period_from' => 'Retur di periode ini lebih besar dari penjualannya. Perpanjang periodenya supaya retur terpotong dari penjualan berikutnya.']);
+        }
         $number = trim($data['number'] ?? '') ?: DocumentNumber::next('consignment', $data['date']);
         $seq = DocumentNumber::parseSeq($number) ?? DocumentNumber::nextSeq('consignment', $data['date']);
         if (ConsignmentPayment::where('number', $number)->exists()) {
@@ -184,7 +216,7 @@ class ConsignmentService
         return ConsignmentPayment::create([
             'number' => $number, 'year' => Carbon::parse($data['date'])->year, 'seq' => $seq, 'consignor_id' => $consignor->id,
             'date' => $data['date'], 'period_from' => $data['period_from'], 'period_to' => $data['period_to'], 'items' => $items,
-            'total' => array_sum(array_column($items, 'payment')), 'sales_total' => array_sum(array_column($items, 'sales')),
+            'total' => $total, 'sales_total' => array_sum(array_column($items, 'sales')),
             'signer' => $data['signer'] ?? null, 'created_by' => $userId,
         ]);
     }

@@ -36,6 +36,12 @@ class SalesReturnItem extends Model
         'restock_to_inventory' => 'boolean',
     ];
 
+    /** Bagian penitip pada barang titipan yang diretur: harga titip saat terjual x jumlah kembali. */
+    public static function consignorPart(int|float $consignmentCost, int|float $qtySold, int|float $qtyReturn): int
+    {
+        return (int) round($consignmentCost * $qtyReturn / max(1, $qtySold));
+    }
+
     public function salesReturn()
     {
         return $this->belongsTo(SalesReturn::class);
